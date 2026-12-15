@@ -1,0 +1,340 @@
+import {
+  BEAM_COLORS,
+  CHROMATIC_EFFECTS,
+  COMBO_KILL_BONUS,
+  DIFFICULTIES,
+  OVERDRIVE_CONFIG,
+} from '../core/config.js';
+import { getPerkCount, updateHighScoreIfNeeded } from '../core/state.js';
+import { Enemy } from '../entities/enemy.js';
+import { computeBeams, segmentCircleIntersect } from './raycaster.js';
+
+export class GameLoop {
+  constructor({ state, grid, renderer, particles, waveManager, synth, hud, inspector }) {
+    this.state = state;
+    this.grid = grid;
+    this.renderer = renderer;
+    this.particles = particles;
+    this.waveManager = waveManager;
+    this.synth = synth;
+    this.hud = hud;
+    this.inspector = inspector;
+
+    this._rafId = null;
+    this._lastTime = 0;
+    this._hudAccum = 0;
+    this._fpsFrames = 0;
+    this._fpsAccum = 0;
+    this._lastHitBeamCount = 0;
+    this._autoWaveTimer = 0;
+  }
+
+  start() {
+    this._lastTime = performance.now();
+    const tick = (now) => {
+      const rawDt = Math.min(0.05, Math.max(0, (now - this._lastTime) / 1000));
+      this._lastTime = now;
+      this._frame(rawDt);
+      this._rafId = window.requestAnimationFrame(tick);
+    };
+    this._rafId = window.requestAnimationFrame(tick);
+  }
+
+  stop() {
+    if (this._rafId !== null) {
+      window.cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+  }
+
+  recomputeOptics() {
+    const res = computeBeams(this.state.towers, this.grid, {
+      updateResonators: true,
+      state: this.state,
+    });
+    this.state.beams = res.beams;
+    this.state.beamHits = res.hitPoints;
+
+    const prismHits = res.hitPoints.filter((hp) => hp.type === 'prism' || hp.type === 'fork').length;
+    if (prismHits > this._lastHitBeamCount && this.state.elapsedTime > 0.25) {
+      this.synth.playPrismChime();
+    }
+    this._lastHitBeamCount = prismHits;
+  }
+
+  _frame(rawDt) {
+    const state = this.state;
+
+    this._fpsFrames += 1;
+    this._fpsAccum += rawDt;
+    if (this._fpsAccum >= 0.5) {
+      state.fps = Math.round(this._fpsFrames / this._fpsAccum);
+      this._fpsFrames = 0;
+      this._fpsAccum = 0;
+      state.hudDirty = true;
+    }
+
+    state.elapsedTime += rawDt;
+    if (state.coreHitFlash > 0) {
+      state.coreHitFlash = Math.max(0, state.coreHitFlash - rawDt * 2.6);
+    }
+    this.renderer.updateShake(rawDt);
+    this.particles.update(rawDt);
+
+    const canSimulate =
+      !state.paused &&
+      state.phase !== 'victory' &&
+      state.phase !== 'gameover' &&
+      state.phase !== 'perk';
+
+    if (canSimulate) {
+      // Auto-wave countdown when ready
+      if (state.phase === 'ready' && state.autoWave && state.wave > 0) {
+        this._autoWaveTimer += rawDt * state.speed;
+        if (this._autoWaveTimer >= 1.15) {
+          this._autoWaveTimer = 0;
+          if (this.waveManager.startNextWave(state, this.grid)) {
+            this.synth.playWaveStart();
+          }
+        }
+      } else {
+        this._autoWaveTimer = 0;
+      }
+
+      const totalSimDt = rawDt * state.speed;
+      const steps = Math.max(1, Math.ceil(totalSimDt / 0.025));
+      const subDt = totalSimDt / steps;
+
+      for (let s = 0; s < steps; s++) {
+        this._stepSimulation(subDt);
+        if (state.phase === 'gameover' || state.phase === 'victory' || state.phase === 'perk') break;
+      }
+    }
+
+    this.renderer.render(state, this.particles);
+
+    this._hudAccum += rawDt;
+    if (state.hudDirty || this._hudAccum >= 0.1) {
+      this._hudAccum = 0;
+      state.hudDirty = false;
+      this.hud.sync(state, this.particles);
+      this.inspector.sync(state);
+    }
+  }
+
+  _stepSimulation(dt) {
+    const state = this.state;
+    const grid = this.grid;
+
+    if (state.overdriveTimer > 0) {
+      state.overdriveTimer = Math.max(0, state.overdriveTimer - dt);
+      if (state.overdriveTimer === 0) state.hudDirty = true;
+    }
+
+    const waveResult = this.waveManager.update(dt, state, grid);
+    if (waveResult && waveResult.completed) {
+      updateHighScoreIfNeeded(state);
+      if (waveResult.victory) {
+        this.synth.playVictory();
+      } else if (waveResult.perk) {
+        this.synth.playPerk();
+      } else {
+        this.synth.playUpgrade();
+      }
+      state.hudDirty = true;
+    }
+
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      e.tick(dt, grid, this.particles, state);
+
+      if (e.dead) {
+        this._handleEnemyKilled(e, i);
+        continue;
+      }
+
+      if (e.reachedCore) {
+        state.coreHp = Math.max(0, state.coreHp - e.coreDamage);
+        state.coreHitFlash = 1;
+        this.renderer.addShake(e.type === 'boss' ? 11 : 6);
+        this.synth.playCoreHit();
+        this.synth.triggerHaptic('warning');
+        this.particles.spawnBurst(e.x, e.y, '#FF455B', 16, 1.15);
+        this.particles.spawnFloatingText(e.x, e.y - 12, `-${e.coreDamage} CORE`, '#FF455B');
+        state.enemies.splice(i, 1);
+        state.hudDirty = true;
+
+        if (state.coreHp <= 0) {
+          state.phase = 'gameover';
+          updateHighScoreIfNeeded(state);
+          state.hudDirty = true;
+          return;
+        }
+      }
+    }
+
+    const beamResult = computeBeams(state.towers, grid, {
+      updateResonators: true,
+      state,
+    });
+    state.beams = beamResult.beams;
+    state.beamHits = beamResult.hitPoints;
+
+    if (beamResult.hitPoints.length > 0 && Math.random() < dt * 18) {
+      const hp = beamResult.hitPoints[Math.floor(Math.random() * beamResult.hitPoints.length)];
+      const hex = BEAM_COLORS[hp.color]?.mid || '#FFFFFF';
+      this.particles.spawnSpark(hp.x, hp.y, hex, 0.58);
+    }
+
+    // Continuous beam damage
+    if (state.enemies.length > 0 && state.beams.length > 0) {
+      const cs = grid.cellSize;
+      const wideStacks = getPerkCount(state, 'wide_aperture');
+      for (let b = 0; b < state.beams.length; b++) {
+        const beam = state.beams[b];
+        const beamRadiusPad = (beam.widthScale || 1) * (3.6 + wideStacks * 1.1);
+
+        for (let i = state.enemies.length - 1; i >= 0; i--) {
+          const e = state.enemies[i];
+          if (e.dead || e.reachedCore) continue;
+          const r = cs * e.radiusRatio + beamRadiusPad;
+          const hit = segmentCircleIntersect(beam.x1, beam.y1, beam.x2, beam.y2, e.x, e.y, r);
+          if (!hit) continue;
+
+          e.applyHit(beam.dps * dt, beam.color, beam.pierceShield, beam.multiplier, dt, {
+            bounces: beam.bounces,
+            state,
+          });
+
+          if (Math.random() < dt * 24) {
+            const hex = BEAM_COLORS[beam.color]?.mid || '#FFFFFF';
+            this.particles.spawnSpark(hit.hx, hit.hy, hex, 0.78);
+          }
+
+          if (e.dead) {
+            this._handleEnemyKilled(e, i);
+          }
+        }
+      }
+    }
+
+    // Resonator charging & discharge
+    const cs = grid.cellSize;
+    const resStacks = getPerkCount(state, 'harmonic_overclock');
+    const resChargeBonus = 1 + resStacks * 0.4;
+    const resKnockBonus = 1 + resStacks * 0.3;
+
+    for (let i = 0; i < state.towers.length; i++) {
+      const tw = state.towers[i];
+      if (tw.type !== 'resonator') continue;
+
+      const stats = tw.getStats();
+      const canCharge = tw.activeHitCount >= 2 || tw.hasAmplifiedHit;
+      if (canCharge) {
+        const rateScale =
+          (1 + Math.max(0, tw.activeHitCount - 2) * 0.25 + (tw.hasAmplifiedHit ? 0.25 : 0)) *
+          resChargeBonus;
+        tw.charge = Math.min(100, tw.charge + stats.chargeRate * rateScale * dt);
+      } else if (tw.charge > 0) {
+        tw.charge = Math.max(0, tw.charge - 14 * dt);
+      }
+
+      if (tw.charge >= 100) {
+        tw.charge = 0;
+        tw.lastDischargeTime = state.elapsedTime;
+        const pos = grid.cellToWorld(tw.col, tw.row);
+        const radiusPx = stats.radiusTiles * cs;
+        const knockPx = stats.knockbackTiles * cs * resKnockBonus;
+
+        this.particles.spawnShockwave(pos.x, pos.y, radiusPx, '#00F0FF');
+        this.particles.spawnBurst(pos.x, pos.y, '#00F0FF', 20, 1.2);
+        this.synth.playResonatorPulse();
+        this.renderer.addShake(3.2);
+
+        for (let ei = state.enemies.length - 1; ei >= 0; ei--) {
+          const e = state.enemies[ei];
+          if (e.dead || e.reachedCore) continue;
+          const dist = Math.hypot(e.x - pos.x, e.y - pos.y);
+          if (dist <= radiusPx) {
+            e.applyHit(stats.damage, 'white', true, 1, 0, { state });
+            e.applyKnockback(knockPx);
+            e.updatePosition(grid);
+            if (e.dead) {
+              this._handleEnemyKilled(e, ei);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  _handleEnemyKilled(enemy, indexInArray) {
+    const state = this.state;
+    const def = enemy.def;
+    const diff = DIFFICULTIES[state.difficultyId] || DIFFICULTIES.standard;
+
+    state.enemies.splice(indexInArray, 1);
+
+    const harvesterMult = 1 + getPerkCount(state, 'photon_harvester') * 0.25;
+    const isCombo = enemy.lastHitBounced || enemy.lastHitChromatic;
+    const comboMult = isCombo ? 1 + COMBO_KILL_BONUS : 1;
+    const fluxGain = Math.round(enemy.reward * harvesterMult * comboMult);
+
+    state.flux += fluxGain;
+    state.kills += 1;
+    state.score += Math.round(fluxGain * 10 * diff.scoreMult);
+
+    if (state.overdriveTimer <= 0) {
+      state.overdrive = Math.min(100, state.overdrive + OVERDRIVE_CONFIG.chargePerKill);
+    }
+
+    updateHighScoreIfNeeded(state);
+    state.hudDirty = true;
+
+    const isBoss = enemy.type === 'boss';
+    this.synth.playKill(isBoss);
+    this.particles.spawnBurst(enemy.x, enemy.y, def.color, isBoss ? 46 : 15, isBoss ? 1.7 : 1.05);
+    if (isBoss) {
+      this.renderer.addShake(9);
+      this.synth.triggerHaptic('heavy_click');
+      this.particles.spawnShockwave(enemy.x, enemy.y, this.grid.cellSize * 2.9, '#FF2A85');
+    }
+
+    // Thermal Cascade perk: burning enemies splash thermal AoE on death
+    const thermalStacks = getPerkCount(state, 'thermal_cascade');
+    if (thermalStacks > 0 && enemy.burnTimer > 0) {
+      const splashR = this.grid.cellSize * 2.1;
+      const splashDmg = 36 * thermalStacks;
+      this.particles.spawnShockwave(enemy.x, enemy.y, splashR, '#FFB800');
+      for (let i = state.enemies.length - 1; i >= 0; i--) {
+        const other = state.enemies[i];
+        if (other.dead || other.reachedCore) continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= splashR) {
+          other.burnTimer = Math.max(other.burnTimer, CHROMATIC_EFFECTS.amber.duration * 0.8);
+          other.applyHit(splashDmg, 'amber', false, 1, 0, { state });
+          if (other.dead) {
+            this._handleEnemyKilled(other, i);
+          }
+        }
+      }
+    }
+
+    // Splitter spawns 2 mini-units on death
+    if (enemy.type === 'splitter') {
+      this.particles.spawnFloatingText(enemy.x, enemy.y - 10, 'SPLIT', '#DFC2FF');
+      const offsetPx = this.grid.cellSize * 0.28;
+      for (const delta of [-offsetPx, offsetPx]) {
+        const mini = new Enemy({
+          id: state.nextEnemyId++,
+          type: 'mini_splitter',
+          laneIndex: enemy.laneIndex,
+          hpScale: Math.max(0.9, enemy.maxHp / 135),
+          speedScale: 1,
+          startDist: Math.max(0, enemy.distance + delta),
+        });
+        mini.updatePosition(this.grid);
+        state.enemies.push(mini);
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="dfws-base-dfwtower" x1="0" y1="0" x2="0" y2="1" gradientTransform="rotate(15 0.5 0.5)">
+      <stop offset="0%" stop-color="#1A1D24" />
+      <stop offset="100%" stop-color="#111318" />
+    </linearGradient>
+    <linearGradient id="dfws-bevel-dfwtower" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="32%" stop-color="#FFFFFF" stop-opacity="0.02" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <filter id="dfws-fg-shadow-dfwtower" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000000" flood-opacity="0.28" />
+    </filter>
+    <linearGradient id="tower-white-beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+    <linearGradient id="tower-cyan-beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="100%" stop-color="#0891B2" />
+    </linearGradient>
+    <linearGradient id="tower-mag-beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F472B6" />
+      <stop offset="100%" stop-color="#DB2777" />
+    </linearGradient>
+    <linearGradient id="tower-amb-beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="tower-emitter-disc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2D3648" />
+      <stop offset="100%" stop-color="#1E2533" />
+    </linearGradient>
+    <linearGradient id="tower-prism-left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2EEFA" />
+      <stop offset="100%" stop-color="#B8CCE0" />
+    </linearGradient>
+    <linearGradient id="tower-prism-right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9FB7D0" />
+      <stop offset="100%" stop-color="#7690AB" />
+    </linearGradient>
+    <linearGradient id="tower-prism-base" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#89A2BC" />
+      <stop offset="100%" stop-color="#5E7792" />
+    </linearGradient>
+  </defs>
+
+  <!-- Layer 1: Matte Graphite Squircle Base + 2px 8% Top Bevel -->
+  <path d="M 256,12 H 768 C 940,12 1012,84 1012,256 V 768 C 1012,940 940,1012 768,1012 H 256 C 84,1012 12,940 12,768 V 256 C 12,84 84,12 256,12 Z" fill="url(#dfws-base-dfwtower)" stroke="url(#dfws-bevel-dfwtower)" stroke-width="2" />
+
+  <!-- Layer 2: Back Plane — Satin Optical Emitter Disc & Spectral Beam Fan -->
+  <g>
+    <!-- Left Emitter Socket -->
+    <circle cx="272" cy="560" r="54" fill="url(#tower-emitter-disc)" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2" />
+    <!-- Incoming White Beam -->
+    <polygon points="272,542 500,492 500,536 272,578" fill="url(#tower-white-beam)" />
+    <!-- Refracted Chromatic Beam Fan -->
+    <polygon points="516,492 778,340 796,374 528,518" fill="url(#tower-cyan-beam)" />
+    <polygon points="526,506 798,488 798,530 526,534" fill="url(#tower-mag-beam)" />
+    <polygon points="522,522 794,634 776,670 510,550" fill="url(#tower-amb-beam)" />
+  </g>
+
+  <!-- Layer 3: Foreground 2.5D Overlap — Faceted Crystal Prism -->
+  <g filter="url(#dfws-fg-shadow-dfwtower)">
+    <polygon points="508,266 508,582 324,690" fill="url(#tower-prism-left)" />
+    <polygon points="508,266 692,690 508,582" fill="url(#tower-prism-right)" />
+    <polygon points="324,690 508,582 692,690" fill="url(#tower-prism-base)" />
+    <polygon points="508,266 692,690 324,690" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2.5" stroke-linejoin="round" />
+    <line x1="508" y1="266" x2="508" y2="582" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2" />
+  </g>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <mask id="dfws-mono-cut-dfwtower">
+      <rect width="1024" height="1024" fill="black" />
+      <!-- Back plane: emitter disc + beams -->
+      <circle cx="272" cy="560" r="54" fill="white" />
+      <polygon points="272,542 500,492 500,536 272,578" fill="white" />
+      <polygon points="516,492 778,340 796,374 528,518" fill="white" />
+      <polygon points="526,506 798,488 798,530 526,534" fill="white" />
+      <polygon points="522,522 794,634 776,670 510,550" fill="white" />
+      <!-- 28px black cutout gap around foreground prism -->
+      <polygon points="508,266 692,690 324,690" fill="black" stroke="black" stroke-width="28" stroke-linejoin="round" />
+    </mask>
+  </defs>
+  <g fill="#FFFFFF" mask="url(#dfws-mono-cut-dfwtower)">
+    <rect width="1024" height="1024" />
+  </g>
+  <!-- Foreground prism silhouette -->
+  <polygon points="508,266 692,690 324,690" fill="#FFFFFF" />
+</svg>

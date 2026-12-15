@@ -36,11 +36,7 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     aimAngle = 0,
     overcharged = false,
     firingFlash = 0,
-    hp = 100,
-    maxHp = 100,
     disabledTimer = 0,
-    overheatTimer = 0,
-    rechargeTimer = 0,
     damageFlash = 0,
   } = options;
   const r = cs * 0.39;
@@ -427,6 +423,84 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.beginPath();
     ctx.arc(r * 0.15, 0, r * 0.28, 0, Math.PI * 2);
     ctx.fill();
+  } else if (type === 'rail') {
+    // Railgun Long-Range Electromagnetic Sniper
+    ctx.fillStyle = '#0D211B';
+    ctx.strokeStyle = '#34D399';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.94, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.translate(x, y);
+    ctx.rotate(aimAngle);
+
+    ctx.fillStyle = '#14382C';
+    ctx.strokeStyle = '#6EE7B7';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.45, -r * 0.36, r * 1.0, r * 0.72, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Long accelerator rails
+    ctx.fillStyle = firingFlash > 0.2 ? '#FFFFFF' : '#34D399';
+    ctx.fillRect(r * 0.15, -r * 0.26, r * 1.15, r * 0.14);
+    ctx.fillRect(r * 0.15, r * 0.12, r * 1.15, r * 0.14);
+
+    ctx.fillStyle = '#ECFDF5';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'nova') {
+    // Nova AoE Plasma Mortar
+    const nGrad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    nGrad.addColorStop(0, '#7F1D1D');
+    nGrad.addColorStop(1, '#1F0C12');
+    drawPolygon(ctx, x, y, r * 0.98, 8, Math.PI / 8);
+    ctx.fillStyle = nGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#FB7185';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 184, 0, 0.7)';
+    ctx.lineWidth = 1.4;
+    drawPolygon(ctx, x, y, r * 0.62, 4, elapsedTime * 0.7);
+    ctx.stroke();
+
+    ctx.fillStyle = firingFlash > 0.2 ? '#FFFFFF' : '#FDA4AF';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'vortex') {
+    // Vortex Gravity & Vulnerability Projector
+    const vGrad = ctx.createRadialGradient(x, y, 1, x, y, r);
+    vGrad.addColorStop(0, '#1B0B2E');
+    vGrad.addColorStop(1, '#0C0818');
+    ctx.fillStyle = vGrad;
+    ctx.strokeStyle = '#E879F9';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.94, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const rot = elapsedTime * 1.6;
+    ctx.strokeStyle = '#F0ABFC';
+    ctx.lineWidth = 1.8;
+    for (let k = 0; k < 2; k++) {
+      const a = rot + k * Math.PI;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.58, a, a + 1.4);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = firingFlash > 0.2 ? '#FFFFFF' : '#FF2A85';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.26, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
@@ -445,11 +519,11 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.restore();
   }
 
-  // Structural HP bar, EMP disable static ring, and Overheat / Recharge indicator
+  // Boss EMP cooldown indicator
   if (!isGhost) {
     if (damageFlash > 0.1) {
       ctx.save();
-      ctx.strokeStyle = `rgba(255, 69, 91, ${damageFlash * 0.85})`;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${damageFlash * 0.85})`;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(x, y, r * 1.05, 0, Math.PI * 2);
@@ -469,30 +543,7 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
       ctx.fillStyle = '#7DD3FC';
       ctx.font = 'bold 8.5px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('IEM', x, y - r * 1.18);
-      ctx.restore();
-    } else if (overheatTimer > 0 || rechargeTimer > 0) {
-      ctx.save();
-      ctx.strokeStyle = overheatTimer > 0 ? '#FB923C' : '#C084FC';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.arc(x, y, r * 1.08, -elapsedTime * 4, -elapsedTime * 4 + Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    if (hp < maxHp && maxHp > 0) {
-      const frac = Math.max(0, Math.min(1, hp / maxHp));
-      const bw = cs * 0.64;
-      const bh = 3;
-      const bx = x - bw * 0.5;
-      const by = y - r * 1.18;
-      ctx.save();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-      ctx.fillRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
-      ctx.fillStyle = frac > 0.5 ? '#34D399' : frac > 0.25 ? '#FBBF24' : '#FF455B';
-      ctx.fillRect(bx, by, bw * frac, bh);
+      ctx.fillText(`IEM ${disabledTimer.toFixed(1)}s`, x, y - r * 1.18);
       ctx.restore();
     }
   }
@@ -1017,11 +1068,7 @@ export function renderFX(ctx, grid, state, particles, theme) {
       aimAngle: t.aimAngle,
       overcharged: t.overcharged,
       firingFlash: t.firingFlash,
-      hp: t.hp,
-      maxHp: t.maxHp,
       disabledTimer: t.disabledTimer,
-      overheatTimer: t.overheatTimer,
-      rechargeTimer: t.rechargeTimer,
       damageFlash: t.damageFlash,
     });
   }

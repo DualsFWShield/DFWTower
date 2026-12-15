@@ -147,10 +147,6 @@ export class GameLoop {
       state.overdriveCooldown = Math.max(0, state.overdriveCooldown - dt);
       changed = true;
     }
-    if (state.repairCooldown > 0) {
-      state.repairCooldown = Math.max(0, state.repairCooldown - dt);
-      changed = true;
-    }
     if (changed) state.hudDirty = true;
   }
 
@@ -166,21 +162,12 @@ export class GameLoop {
       }
     }
 
-    // Tick tower status timers (EMP, damage flash, overheat, recharge, resonator cooldown)
+    // Tick tower status timers (Boss EMP cooldown, flash pulse, resonator cooldown)
     for (let i = 0; i < state.towers.length; i++) {
       const tw = state.towers[i];
       if (tw.disabledTimer > 0) tw.disabledTimer = Math.max(0, tw.disabledTimer - dt);
       if (tw.damageFlash > 0) tw.damageFlash = Math.max(0, tw.damageFlash - dt * 4);
       if (tw.resonatorCooldown > 0) tw.resonatorCooldown = Math.max(0, tw.resonatorCooldown - dt);
-      if (tw.overheatTimer > 0) {
-        tw.overheatTimer = Math.max(0, tw.overheatTimer - dt);
-        tw.heat = Math.max(0, tw.heat - 36 * dt);
-      } else if (tw.type === 'solar' && tw.targetId === null && tw.heat > 0) {
-        tw.heat = Math.max(0, tw.heat - 25 * dt);
-      }
-      if (tw.rechargeTimer > 0) {
-        tw.rechargeTimer = Math.max(0, tw.rechargeTimer - dt);
-      }
     }
 
     const waveResult = this.waveManager.update(dt, state, grid);
@@ -369,14 +356,12 @@ export class GameLoop {
     const grid = this.grid;
     const cs = grid.cellSize;
     const towers = state.towers;
-    let towerDestroyed = false;
 
     const findNearestTower = (ex, ey, rangePx, { preferEnabled = false, preferHighestLevel = false } = {}) => {
       let best = null;
       let bestScore = Infinity;
       for (let i = 0; i < towers.length; i++) {
         const tw = towers[i];
-        if (tw.hp <= 0) continue;
         if (preferEnabled && tw.disabledTimer > 0) continue;
         const pos = grid.cellToWorld(tw.col, tw.row);
         const dist = Math.hypot(pos.x - ex, pos.y - ey);
@@ -390,23 +375,10 @@ export class GameLoop {
       return best;
     };
 
-    const damageTower = (tw, tx, ty, dmg, empDuration = 0) => {
-      if (empDuration > 0) {
-        tw.applyEmp(empDuration);
-        this.particles.spawnFloatingText(tx, ty - 14, 'IEM!', '#38BDF8');
-        this.synth.playEmpHit();
-      }
-      const killed = tw.takeDamage(dmg);
-      if (killed) {
-        towerDestroyed = true;
-        this.particles.spawnBurst(tx, ty, '#FF455B', 20, 1.25);
-        this.particles.spawnFloatingText(tx, ty - 14, 'DÉTRUITE!', '#FF455B');
-        this.synth.playTowerDestroyed();
-        this.renderer.addShake(5.5);
-        if (state.selectedTowerId === tw.id) {
-          state.selectedTowerId = null;
-        }
-      }
+    const jamTower = (tw, tx, ty, empDuration) => {
+      tw.applyEmp(empDuration);
+      this.particles.spawnFloatingText(tx, ty - 14, `IEM ${empDuration.toFixed(1)}s`, '#38BDF8');
+      this.synth.playEmpHit();
       state.hudDirty = true;
     };
 
@@ -414,12 +386,12 @@ export class GameLoop {
       const e = state.enemies[i];
       if (e.dead || e.reachedCore || e.freezeTimer > 0) continue;
 
-      // Leech drains Flux when passing near towers
+      // Leech drains a bit of Flux when passing near towers
       if (e.type === 'leech' && e.leechCooldown <= 0 && towers.length > 0) {
         const near = findNearestTower(e.x, e.y, cs * 2.4);
         if (near) {
-          e.leechCooldown = 3.5;
-          const drain = Math.min(state.flux, 10);
+          e.leechCooldown = 3.8;
+          const drain = Math.min(state.flux, 6);
           if (drain > 0) {
             state.flux -= drain;
             this.particles.spawnBolt(near.x, near.y, e.x, e.y, '#10B981', 2.0, true, 0.18);
@@ -433,84 +405,75 @@ export class GameLoop {
       if (e.type === 'medic') {
         e.medicTimer -= dt;
         if (e.medicTimer <= 0) {
-          e.medicTimer = 3.2;
-          const healR = cs * 2.6;
+          e.medicTimer = 3.4;
+          const healR = cs * 2.5;
           this.particles.spawnShockwave(e.x, e.y, healR, '#34D399');
           for (let j = 0; j < state.enemies.length; j++) {
             const ally = state.enemies[j];
             if (ally.dead || ally.reachedCore) continue;
             if (Math.hypot(ally.x - e.x, ally.y - e.y) <= healR && ally.hp < ally.maxHp) {
-              ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.12);
+              ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.1);
             }
           }
         }
       }
 
-      // Disruptor / Prism-Boss EMP bolts
-      if (e.type === 'disruptor' || e.type === 'boss') {
+      // ONLY Bosses can trigger brief EMP cooldowns on towers (no tower destruction!)
+      if (e.type === 'boss') {
         e.attackTimer -= dt;
         if (e.attackTimer <= 0) {
-          e.attackTimer = e.type === 'boss' ? 5.0 : 4.0;
-          const tg = findNearestTower(e.x, e.y, cs * (e.type === 'boss' ? 4.4 : 3.4), {
-            preferEnabled: true,
-          });
+          e.attackTimer = 6.0;
+          const tg = findNearestTower(e.x, e.y, cs * 4.2, { preferEnabled: true });
           if (tg) {
             this.particles.spawnBolt(e.x, e.y, tg.x, tg.y, '#38BDF8', 2.8, true, 0.22);
-            damageTower(tg.tower, tg.x, tg.y, e.type === 'boss' ? 28 : 18, 3.2);
+            jamTower(tg.tower, tg.x, tg.y, 2.4);
           }
         }
       }
 
-      // Ravager / Juggernaut Siege plasma mortars
-      if (e.type === 'ravager' || e.type === 'juggernaut') {
-        e.attackTimer -= dt;
-        if (e.attackTimer <= 0) {
-          e.attackTimer = e.type === 'juggernaut' ? 3.2 : 2.6;
-          const tg = findNearestTower(e.x, e.y, cs * (e.type === 'juggernaut' ? 4.0 : 3.6));
-          if (tg) {
-            const dmg = (e.type === 'juggernaut' ? 55 : 42) + state.wave * 1.4;
-            this.particles.spawnBolt(e.x, e.y, tg.x, tg.y, '#F97316', 3.4, false, 0.18);
-            this.particles.spawnBurst(tg.x, tg.y, '#F97316', 8, 0.7);
-            damageTower(tg.tower, tg.x, tg.y, dmg, 0);
-          }
-        }
-      }
-
-      // EMP Leviathan radial EMP storm
+      // EMP Leviathan radial EMP pulse (non-destructive)
       if (e.type === 'boss_emp') {
         e.attackTimer -= dt;
         if (e.attackTimer <= 0) {
-          e.attackTimer = 5.5;
-          const stormR = cs * 4.4;
+          e.attackTimer = 7.0;
+          const stormR = cs * 3.6;
           this.particles.spawnShockwave(e.x, e.y, stormR, '#06B6D4');
           for (let ti = 0; ti < towers.length; ti++) {
             const tw = towers[ti];
-            if (tw.hp <= 0) continue;
             const pos = grid.cellToWorld(tw.col, tw.row);
             if (Math.hypot(pos.x - e.x, pos.y - e.y) <= stormR) {
-              damageTower(tw, pos.x, pos.y, 32, 3.5);
+              jamTower(tw, pos.x, pos.y, 2.6);
             }
           }
         }
       }
 
-      // Forge Titan twin siege mortars + Swarmer reinforcements
+      // Forge Titan twin EMP shockwave (up to 2 highest-level towers) + Swarmer reinforcements
       if (e.type === 'boss_titan') {
         e.attackTimer -= dt;
         if (e.attackTimer <= 0) {
-          e.attackTimer = 3.0;
-          const dmg = 58 + state.wave * 1.6;
-          const tg = findNearestTower(e.x, e.y, cs * 4.8, { preferHighestLevel: true });
-          if (tg) {
-            this.particles.spawnBolt(e.x, e.y, tg.x, tg.y, '#F97316', 4.0, false, 0.2);
-            this.particles.spawnBurst(tg.x, tg.y, '#F97316', 10, 0.8);
-            damageTower(tg.tower, tg.x, tg.y, dmg, 0);
+          e.attackTimer = 6.5;
+          const stormR = cs * 4.4;
+          const candidates = [];
+          for (let ti = 0; ti < towers.length; ti++) {
+            const tw = towers[ti];
+            const pos = grid.cellToWorld(tw.col, tw.row);
+            const dist = Math.hypot(pos.x - e.x, pos.y - e.y);
+            if (dist <= stormR) {
+              candidates.push({ tower: tw, x: pos.x, y: pos.y, score: dist - tw.level * cs * 0.7 });
+            }
+          }
+          candidates.sort((a, b) => a.score - b.score);
+          for (let k = 0; k < Math.min(2, candidates.length); k++) {
+            const tg = candidates[k];
+            this.particles.spawnBolt(e.x, e.y, tg.x, tg.y, '#F97316', 3.2, true, 0.2);
+            jamTower(tg.tower, tg.x, tg.y, 2.2);
           }
         }
         e.spawnTimer -= dt;
         if (e.spawnTimer <= 0) {
-          e.spawnTimer = 7.0;
-          const hpScale = Math.pow(1.135, Math.max(0, state.wave - 4)) * 0.85;
+          e.spawnTimer = 7.5;
+          const hpScale = Math.pow(1.088, Math.max(0, state.wave - 4)) * 0.8;
           for (const d of [-cs * 0.3, cs * 0.3]) {
             const add = new Enemy({
               id: state.nextEnemyId++,
@@ -527,21 +490,24 @@ export class GameLoop {
         }
       }
 
-      // Singularity Overlord EMP + Siege + Splitter spawn
+      // Singularity Overlord EMP bolt + Splitter spawn
       if (e.type === 'boss_overlord') {
         e.attackTimer -= dt;
         if (e.attackTimer <= 0) {
-          e.attackTimer = 3.4;
-          const tg = findNearestTower(e.x, e.y, cs * 5.0, { preferHighestLevel: true });
+          e.attackTimer = 5.8;
+          const tg = findNearestTower(e.x, e.y, cs * 4.8, {
+            preferEnabled: true,
+            preferHighestLevel: true,
+          });
           if (tg) {
-            this.particles.spawnBolt(e.x, e.y, tg.x, tg.y, '#FF2A85', 3.6, true, 0.22);
-            damageTower(tg.tower, tg.x, tg.y, 48 + state.wave * 1.5, 2.5);
+            this.particles.spawnBolt(e.x, e.y, tg.x, tg.y, '#FF2A85', 3.4, true, 0.22);
+            jamTower(tg.tower, tg.x, tg.y, 2.5);
           }
         }
         e.spawnTimer -= dt;
         if (e.spawnTimer <= 0) {
-          e.spawnTimer = 8.0;
-          const hpScale = Math.pow(1.135, Math.max(0, state.wave - 4)) * 0.9;
+          e.spawnTimer = 8.5;
+          const hpScale = Math.pow(1.088, Math.max(0, state.wave - 4)) * 0.85;
           const add = new Enemy({
             id: state.nextEnemyId++,
             type: 'splitter',
@@ -555,14 +521,6 @@ export class GameLoop {
           this.particles.spawnFloatingText(e.x, e.y - 16, 'INVOCATION!', '#FDA4AF');
         }
       }
-    }
-
-    if (towerDestroyed) {
-      let w = 0;
-      for (let i = 0; i < towers.length; i++) {
-        if (towers[i].hp > 0) towers[w++] = towers[i];
-      }
-      towers.length = w;
     }
   }
 
@@ -598,8 +556,8 @@ export class GameLoop {
       tw.secBeamEndX = null;
       tw.secBeamEndY = null;
 
-      // Disabled by EMP, Overheated, or Recharging -> cannot fire
-      if (tw.disabledTimer > 0 || tw.overheatTimer > 0 || tw.rechargeTimer > 0) {
+      // Disabled by Boss EMP cooldown -> cannot fire
+      if (tw.disabledTimer > 0) {
         tw.targetId = null;
         tw.secondaryTargetId = null;
         tw.rampTime = 0;
@@ -691,7 +649,6 @@ export class GameLoop {
         if (tw.cooldown <= 0) {
           tw.cooldown = 1 / stats.fireRate;
           tw.firingFlash = 1;
-          tw.burstCount += 1;
 
           const maxJumps = stats.chains + (tw.overcharged ? 2 : 0);
           const jumpR = stats.chainRadius * cs;
@@ -730,11 +687,6 @@ export class GameLoop {
           }
 
           this.synth.playTeslaZap();
-
-          if (tw.burstCount >= 4) {
-            tw.burstCount = 0;
-            tw.rechargeTimer = stats.rechargeTime || 2.0;
-          }
         }
       } else if (tw.type === 'solar') {
         let target = tw.targetId !== null
@@ -765,14 +717,104 @@ export class GameLoop {
         });
         this.synth.playSolarLock();
         if (target.dead) queueDeath(target);
-
-        tw.heat = Math.min(100, tw.heat + 22 * dt);
-        if (tw.heat >= 100) {
-          tw.overheatTimer = stats.overheatTime || 2.5;
-          tw.rampTime = 0;
+      } else if (tw.type === 'rail') {
+        const candidates = this._findTurretTargets(pos.x, pos.y, rangePx, enemies, 12);
+        if (candidates.length === 0) {
           tw.targetId = null;
-          this.particles.spawnFloatingText(pos.x, pos.y - 14, 'SURCHAUFFE', '#FB923C');
-          this.particles.spawnBurst(pos.x, pos.y, '#FB923C', 8, 0.7);
+          continue;
+        }
+        // Pick highest-HP enemy in range (tie-break furthest)
+        let target = candidates[0];
+        for (let ci = 1; ci < candidates.length; ci++) {
+          if (candidates[ci].hp > target.hp) target = candidates[ci];
+        }
+        tw.targetId = target.id;
+        const dx = target.x - pos.x;
+        const dy = target.y - pos.y;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const dirX = dx / len;
+        const dirY = dy / len;
+        tw.aimAngle = Math.atan2(dirY, dirX);
+
+        if (tw.cooldown <= 0) {
+          tw.cooldown = 1 / stats.fireRate;
+          tw.firingFlash = 1;
+          const endX = pos.x + dirX * rangePx;
+          const endY = pos.y + dirY * rangePx;
+          const dmg = stats.damage * (tw.overcharged ? 1.45 : 1);
+          const pad = tw.overcharged ? 10 : 6;
+
+          for (let ei = 0; ei < enemies.length; ei++) {
+            const e = enemies[ei];
+            if (e.dead || e.reachedCore) continue;
+            const hit = segmentCircleIntersect(pos.x, pos.y, endX, endY, e.x, e.y, e.radiusRatio * cs + pad);
+            if (hit) {
+              e.applyHit(dmg, 'white', true, tw.overcharged ? 1.45 : 1, 0, { state });
+              this.particles.spawnSpark(hit.hx, hit.hy, '#34D399', 0.9);
+              if (e.dead) queueDeath(e);
+            }
+          }
+
+          this.particles.spawnBolt(pos.x, pos.y, endX, endY, '#34D399', tw.overcharged ? 4.8 : 3.6, false, 0.22);
+          this.particles.spawnSpark(pos.x + dirX * cs * 0.4, pos.y + dirY * cs * 0.4, '#A7F3D0', 1.0);
+          this.synth.playRailShot();
+        }
+      } else if (tw.type === 'nova') {
+        const [target] = this._findTurretTargets(pos.x, pos.y, rangePx, enemies, 1);
+        if (!target) {
+          tw.targetId = null;
+          continue;
+        }
+        tw.targetId = target.id;
+        tw.aimAngle = Math.atan2(target.y - pos.y, target.x - pos.x);
+
+        if (tw.cooldown <= 0) {
+          tw.cooldown = 1 / stats.fireRate;
+          tw.firingFlash = 1;
+          const splashR = stats.splashTiles * cs * (tw.overcharged ? 1.35 : 1);
+          const dmg = stats.damage * (tw.overcharged ? 1.3 : 1);
+
+          this.particles.spawnBolt(pos.x, pos.y, target.x, target.y, '#FB7185', 2.8, false, 0.14);
+          this.particles.spawnShockwave(target.x, target.y, splashR, '#FB7185');
+          this.particles.spawnBurst(target.x, target.y, '#FFB800', 12, 1.0);
+
+          for (let ei = 0; ei < enemies.length; ei++) {
+            const e = enemies[ei];
+            if (e.dead || e.reachedCore) continue;
+            if (Math.hypot(e.x - target.x, e.y - target.y) <= splashR) {
+              e.applyHit(dmg, 'amber', false, 1, 0, {
+                state,
+                solarBurnDps: stats.burnDps,
+              });
+              if (e.dead) queueDeath(e);
+            }
+          }
+          this.synth.playNovaBlast();
+        }
+      } else if (tw.type === 'vortex') {
+        const inRange = this._findTurretTargets(pos.x, pos.y, rangePx, enemies, 32);
+        if (inRange.length === 0) {
+          tw.targetId = null;
+          continue;
+        }
+        tw.targetId = inRange[0].id;
+        if (tw.cooldown <= 0) {
+          tw.cooldown = 1 / stats.fireRate;
+          tw.firingFlash = 1;
+          const pullPx = stats.pullTiles * cs * (tw.overcharged ? 1.35 : 1);
+          this.particles.spawnShockwave(pos.x, pos.y, rangePx, '#E879F9');
+
+          for (let ei = 0; ei < inRange.length; ei++) {
+            const e = inRange[ei];
+            e.applyHit(stats.damage, 'magenta', false, 1, 0, { state });
+            if (tw.overcharged) {
+              e.slowTimer = Math.max(e.slowTimer, 1.4);
+            }
+            e.applyKnockback(pullPx);
+            e.updatePosition(grid);
+            if (e.dead) queueDeath(e);
+          }
+          this.synth.playVortexPulse();
         }
       }
     }
@@ -782,7 +824,7 @@ export class GameLoop {
     const state = this.state;
     const diff = DIFFICULTIES[state.difficultyId] || DIFFICULTIES.standard;
     const harvesterMult = 1 + getPerkCount(state, 'photon_harvester') * 0.22;
-    const waveTaper = Math.max(0.45, 1 - state.wave * 0.014);
+    const waveTaper = Math.max(0.65, 1 - state.wave * 0.008);
     const thermalStacks = getPerkCount(state, 'thermal_cascade');
 
     let idx = 0;

@@ -9,6 +9,9 @@ const TOWER_ICONS = {
   cryo: `<svg viewBox="0 0 24 24" width="18" height="18"><polygon points="12,3 19,7.5 19,16.5 12,21 5,16.5 5,7.5" fill="none" stroke="#38bdf8" stroke-width="1.6"/><circle cx="12" cy="12" r="3" fill="#bae6fd"/></svg>`,
   tesla: `<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="7" fill="none" stroke="#c084fc" stroke-width="1.5"/><polyline points="13,6 10,12 14,12 11,18" fill="none" stroke="#e9d5ff" stroke-width="1.7"/></svg>`,
   solar: `<svg viewBox="0 0 24 24" width="18" height="18"><polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="none" stroke="#ffb800" stroke-width="1.6"/><circle cx="12" cy="12" r="3.5" fill="#fcd34d"/></svg>`,
+  rail: `<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="9" cy="12" r="5.5" fill="none" stroke="#34d399" stroke-width="1.5"/><line x1="10" y1="10" x2="22" y2="10" stroke="#6ee7b7" stroke-width="1.6"/><line x1="10" y1="14" x2="22" y2="14" stroke="#6ee7b7" stroke-width="1.6"/></svg>`,
+  nova: `<svg viewBox="0 0 24 24" width="18" height="18"><polygon points="12,3 18.5,5.5 21,12 18.5,18.5 12,21 5.5,18.5 3,12 5.5,5.5" fill="none" stroke="#fb7185" stroke-width="1.5"/><circle cx="12" cy="12" r="3.5" fill="#fda4af"/></svg>`,
+  vortex: `<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="7" fill="none" stroke="#e879f9" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="2.8" fill="#ff2a85"/></svg>`,
 };
 
 export class InspectorController {
@@ -24,13 +27,11 @@ export class InspectorController {
     this.btnClose = document.getElementById('btn-insp-close');
     this.btnRotate = document.getElementById('btn-insp-rotate');
     this.btnUpgrade = document.getElementById('btn-insp-upgrade');
-    this.btnRepair = document.getElementById('btn-insp-repair');
     this.btnSell = document.getElementById('btn-insp-sell');
 
     this.btnClose.addEventListener('click', () => this.callbacks.onCloseInspector());
     this.btnRotate.addEventListener('click', () => this.callbacks.onRotateSelected());
     this.btnUpgrade.addEventListener('click', () => this.callbacks.onUpgradeSelected());
-    this.btnRepair.addEventListener('click', () => this.callbacks.onRepairSelected());
     this.btnSell.addEventListener('click', () => this.callbacks.onSellSelected());
   }
 
@@ -53,18 +54,10 @@ export class InspectorController {
     this.elLevel.textContent = tower.level >= 5 ? 'LVL 5 APEX' : `LVL ${tower.level}`;
 
     const rows = [];
-    const hpColor = tower.hp < tower.maxHp * 0.4 ? '#FF455B' : tower.hp < tower.maxHp ? '#FBBF24' : '#34D399';
-    rows.push([
-      'INTÉGRITÉ',
-      `<strong style="color:${hpColor}">${Math.round(tower.hp)} / ${tower.maxHp}</strong>`,
-    ]);
-
     if (tower.disabledTimer > 0) {
-      rows.push(['STATUT', `<span style="color:#38BDF8">IEM (${tower.disabledTimer.toFixed(1)}s)</span>`]);
-    } else if (tower.overheatTimer > 0) {
-      rows.push(['STATUT', `<span style="color:#FB923C">SURCHAUFFE (${tower.overheatTimer.toFixed(1)}s)</span>`]);
-    } else if (tower.rechargeTimer > 0) {
-      rows.push(['STATUT', `<span style="color:#C084FC">RECHARGE (${tower.rechargeTimer.toFixed(1)}s)</span>`]);
+      rows.push(['STATUT', `<span style="color:#38BDF8">IEM BOSS (${tower.disabledTimer.toFixed(1)}s)</span>`]);
+    } else {
+      rows.push(['ÉTAT', '<span style="color:#34D399">ACTIF (INDESTRUCTIBLE)</span>']);
     }
 
     if (tower.type === 'emitter') {
@@ -105,12 +98,24 @@ export class InspectorController {
       rows.push(['SYNERGIE', tower.overcharged ? '<span class="spec-cyan">⚡ DOUBLE VERROU</span>' : 'PASSER UN LASER']);
     } else if (tower.type === 'tesla') {
       rows.push(['ARC IONIQUE', `<strong>${stats.damage} DMG</strong> • ${stats.chains} CIBLES`]);
-      rows.push(['SALVES', `<strong>${4 - tower.burstCount} / 4</strong> AVANT RECHARGE`]);
+      rows.push(['ANTI-ARMURE', `<strong>+50%</strong> • ${stats.rangeTiles}C`]);
       rows.push(['SYNERGIE', tower.overcharged ? '<span class="spec-cyan">⚡ +2 REBONDS</span>' : 'PASSER UN LASER']);
     } else if (tower.type === 'solar') {
       rows.push(['RAYON SOLAIRE', `<strong>${stats.dps} → ${Math.round(stats.dps * stats.maxRamp)} DPS</strong>`]);
-      rows.push(['CHALEUR', `<span class="spec-amb">${Math.round(tower.heat)}%</span> • ${stats.burnDps} DoT`]);
+      rows.push(['BRÛLURE', `<span class="spec-amb">${stats.burnDps} DoT</span> • ${stats.rangeTiles}C`]);
       rows.push(['SYNERGIE', tower.overcharged ? '<span class="spec-amb">⚡ EXPLOSION MORT</span>' : 'PASSER UN LASER']);
+    } else if (tower.type === 'rail') {
+      rows.push(['PERFORATION', `<strong>${stats.damage} DMG</strong> • ${stats.fireRate}/s`]);
+      rows.push(['PORTÉE SNIPER', `<strong>${stats.rangeTiles} CASES</strong> • PERCE-BOUCLIER`]);
+      rows.push(['SYNERGIE', tower.overcharged ? '<span class="spec-cyan">⚡ +45% DÉGÂTS</span>' : 'PASSER UN LASER']);
+    } else if (tower.type === 'nova') {
+      rows.push(['PLASMA AoE', `<strong>${stats.damage} DMG</strong> • RAYON ${stats.splashTiles}C`]);
+      rows.push(['BRÛLURE ZONE', `<span class="spec-amb">${stats.burnDps} DoT</span> • ${stats.rangeTiles}C`]);
+      rows.push(['SYNERGIE', tower.overcharged ? '<span class="spec-amb">⚡ +35% RAYON / +30% DMG</span>' : 'PASSER UN LASER']);
+    } else if (tower.type === 'vortex') {
+      rows.push(['GRAVITÉ AoE', `<strong>-${stats.pullTiles}C RECUL</strong> • ${stats.rangeTiles}C`]);
+      rows.push(['FRAGILISATION', '<span class="spec-mag">+35% TOUS DÉGÂTS</span>']);
+      rows.push(['SYNERGIE', tower.overcharged ? '<span class="spec-cyan">⚡ TRACTION + SLOW</span>' : 'PASSER UN LASER']);
     }
 
     this.elStats.innerHTML = rows
@@ -129,15 +134,6 @@ export class InspectorController {
     } else {
       this.btnUpgrade.textContent = `AMÉLIORER | ${upgCost}`;
       this.btnUpgrade.disabled = state.flux < upgCost;
-    }
-
-    const repairCost = tower.getRepairCost();
-    if (repairCost > 0) {
-      this.btnRepair.classList.remove('is-hidden');
-      this.btnRepair.textContent = `RÉPARER | ${repairCost}⚡`;
-      this.btnRepair.disabled = state.flux < repairCost;
-    } else {
-      this.btnRepair.classList.add('is-hidden');
     }
 
     this.btnSell.textContent = `VENDRE (+${tower.getSellValue()})`;

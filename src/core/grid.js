@@ -78,7 +78,7 @@ export class Grid {
     this.viewHeight = Math.max(240, height);
 
     const isMobile = this.viewWidth < 768;
-    this.padTop = isMobile ? 68 : 70;
+    this.padTop = isMobile ? 82 : 70;
     this.padBottom = isMobile ? 140 : 144;
     const padSide = isMobile ? 14 : 28;
 

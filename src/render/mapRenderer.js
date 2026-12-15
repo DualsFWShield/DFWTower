@@ -275,46 +275,72 @@ export function renderMap(ctx, grid, state, theme) {
   }
   ctx.restore();
 
-  // 4. Holographic Gyroscope Core
+  // 4. Optical Quantum Crystal Core
   const corePos = grid.cellToWorld(coreCol, coreRow);
   const coreTileX = offsetX + (coreCol - 1) * cs;
   const coreTileY = offsetY + (coreRow - 1) * cs;
   const coreSpan = cs * 3;
-  const coreR = cs * 1.18;
+  const coreR = cs * 1.22;
 
-  // Machined dais plate
   ctx.save();
-  ctx.fillStyle = 'rgba(12, 16, 26, 0.72)';
-  ctx.fillRect(coreTileX + 2, coreTileY + 2, coreSpan - 4, coreSpan - 4);
-  ctx.strokeStyle = theme.conduitOuter;
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(coreTileX + 2, coreTileY + 2, coreSpan - 4, coreSpan - 4);
-
-  // Circular Core socket
-  ctx.fillStyle = 'rgba(7, 10, 16, 0.9)';
+  // Chamfered octagonal dais plate with subtle energy feed conduits
+  const ch = coreSpan * 0.14;
   ctx.beginPath();
-  ctx.arc(corePos.x, corePos.y, coreR * 1.16, 0, Math.PI * 2);
+  ctx.moveTo(coreTileX + ch, coreTileY + 2);
+  ctx.lineTo(coreTileX + coreSpan - ch, coreTileY + 2);
+  ctx.lineTo(coreTileX + coreSpan - 2, coreTileY + ch);
+  ctx.lineTo(coreTileX + coreSpan - 2, coreTileY + coreSpan - ch);
+  ctx.lineTo(coreTileX + coreSpan - ch, coreTileY + coreSpan - 2);
+  ctx.lineTo(coreTileX + ch, coreTileY + coreSpan - 2);
+  ctx.lineTo(coreTileX + 2, coreTileY + coreSpan - ch);
+  ctx.lineTo(coreTileX + 2, coreTileY + ch);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(10, 14, 24, 0.82)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.strokeStyle = theme.conduitOuter;
   ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  // Core radial glow (crimson on hit, cyan-gold during Overdrive)
+  // Energy feed traces into Core socket
+  ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
+  ctx.lineWidth = 1.2;
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2;
+    ctx.beginPath();
+    ctx.moveTo(corePos.x + Math.cos(a) * coreR * 1.15, corePos.y + Math.sin(a) * coreR * 1.15);
+    ctx.lineTo(corePos.x + Math.cos(a) * coreSpan * 0.46, corePos.y + Math.sin(a) * coreSpan * 0.46);
+    ctx.stroke();
+  }
+
+  // Deep circular Core well
+  ctx.fillStyle = 'rgba(5, 8, 15, 0.94)';
+  ctx.beginPath();
+  ctx.arc(corePos.x, corePos.y, coreR * 1.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // Multi-layered prismatic caustic aura
   const hitAlpha = state.coreHitFlash;
   const odActive = state.overdriveTimer > 0;
-  const glowR = coreR * (odActive ? 2.45 : 2.0 + Math.sin(state.elapsedTime * 2.2) * 0.08);
-  const grad = ctx.createRadialGradient(corePos.x, corePos.y, coreR * 0.1, corePos.x, corePos.y, glowR);
+  const t = state.elapsedTime * (odActive ? 2.8 : 1);
+  const breath = 1 + Math.sin(state.elapsedTime * 2.4) * 0.06;
+  const glowR = coreR * (odActive ? 2.6 : 2.15 * breath);
+  const grad = ctx.createRadialGradient(corePos.x, corePos.y, coreR * 0.08, corePos.x, corePos.y, glowR);
   if (hitAlpha > 0.05) {
-    grad.addColorStop(0, `rgba(255, 90, 110, ${0.62 * hitAlpha + 0.3})`);
-    grad.addColorStop(0.55, `rgba(255, 69, 91, ${0.28 * hitAlpha})`);
+    grad.addColorStop(0, `rgba(255, 110, 130, ${0.7 * hitAlpha + 0.25})`);
+    grad.addColorStop(0.5, `rgba(255, 69, 91, ${0.32 * hitAlpha})`);
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   } else if (odActive) {
-    grad.addColorStop(0, 'rgba(0, 240, 255, 0.65)');
-    grad.addColorStop(0.45, 'rgba(255, 184, 0, 0.25)');
+    grad.addColorStop(0, 'rgba(220, 255, 255, 0.78)');
+    grad.addColorStop(0.32, 'rgba(0, 240, 255, 0.45)');
+    grad.addColorStop(0.65, 'rgba(255, 184, 0, 0.22)');
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   } else {
     grad.addColorStop(0, theme.coreGlow);
-    grad.addColorStop(0.55, 'rgba(255, 214, 130, 0.09)');
+    grad.addColorStop(0.38, 'rgba(0, 240, 255, 0.14)');
+    grad.addColorStop(0.68, 'rgba(255, 42, 133, 0.08)');
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   }
   ctx.fillStyle = grad;
@@ -322,47 +348,131 @@ export function renderMap(ctx, grid, state, theme) {
   ctx.arc(corePos.x, corePos.y, glowR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Radial Core HP ring around perimeter
+  // Circular vernier graduation ring (24 micro-ticks)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2 + t * 0.08;
+    const inner = i % 6 === 0 ? coreR * 0.96 : coreR * 1.01;
+    const outer = coreR * 1.06;
+    ctx.beginPath();
+    ctx.moveTo(corePos.x + Math.cos(a) * inner, corePos.y + Math.sin(a) * inner);
+    ctx.lineTo(corePos.x + Math.cos(a) * outer, corePos.y + Math.sin(a) * outer);
+    ctx.stroke();
+  }
+
+  // Segmented Radial Core HP Ring with glowing tip
   const hpFrac = Math.max(0, Math.min(1, state.coreHp / Math.max(1, state.maxCoreHp)));
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.arc(corePos.x, corePos.y, coreR * 1.1, 0, Math.PI * 2);
+  ctx.arc(corePos.x, corePos.y, coreR * 1.12, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = hitAlpha > 0.2 ? '#FF455B' : odActive ? '#00F0FF' : hpFrac <= 0.3 ? '#FF455B' : theme.coreStroke;
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(corePos.x, corePos.y, coreR * 1.1, -Math.PI / 2, -Math.PI / 2 + hpFrac * Math.PI * 2);
-  ctx.stroke();
+  const hpColor = hitAlpha > 0.2 ? '#FF455B' : odActive ? '#00F0FF' : hpFrac <= 0.3 ? '#FF455B' : theme.coreStroke;
+  if (hpFrac > 0) {
+    const endA = -Math.PI / 2 + hpFrac * Math.PI * 2;
+    ctx.strokeStyle = hpColor;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(corePos.x, corePos.y, coreR * 1.12, -Math.PI / 2, endA);
+    ctx.stroke();
 
-  // Gyroscope rings
-  const t = state.elapsedTime * (odActive ? 2.6 : 1);
-  ctx.strokeStyle = hitAlpha > 0.2 ? '#FF758F' : odActive ? '#00F0FF' : theme.coreStroke;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(corePos.x + Math.cos(endA) * coreR * 1.12, corePos.y + Math.sin(endA) * coreR * 1.12, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  ctx.globalAlpha = 0.85;
+  // Counter-rotating containment arcs
+  ctx.strokeStyle = odActive ? '#00F0FF' : 'rgba(0, 240, 255, 0.65)';
   ctx.lineWidth = 1.6;
-  drawPolygon(ctx, corePos.x, corePos.y, coreR * 0.9, 6, t * 0.22);
-  ctx.stroke();
+  for (let i = 0; i < 3; i++) {
+    const a = t * 0.42 + (i * Math.PI * 2) / 3;
+    ctx.beginPath();
+    ctx.arc(corePos.x, corePos.y, coreR * 0.88, a - 0.38, a + 0.38);
+    ctx.stroke();
+  }
 
-  ctx.globalAlpha = 0.68;
-  ctx.lineWidth = 1.3;
-  drawPolygon(ctx, corePos.x, corePos.y, coreR * 0.7, 6, -t * 0.36 + Math.PI / 6);
-  ctx.stroke();
+  ctx.strokeStyle = hitAlpha > 0.2 ? '#FF758F' : theme.coreStroke;
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 3; i++) {
+    const a = -t * 0.58 + (i * Math.PI * 2) / 3 + 0.5;
+    ctx.beginPath();
+    ctx.arc(corePos.x, corePos.y, coreR * 0.72, a - 0.42, a + 0.42);
+    ctx.stroke();
+  }
 
-  ctx.globalAlpha = 0.92;
+  // 3 orbiting chromatic photon satellites
+  const satColors = ['#00F0FF', '#FF2A85', '#FFB800'];
+  for (let i = 0; i < 3; i++) {
+    const a = t * 0.95 + (i * Math.PI * 2) / 3;
+    const sx = corePos.x + Math.cos(a) * coreR * 0.8;
+    const sy = corePos.y + Math.sin(a) * coreR * 0.8;
+    ctx.strokeStyle = satColors[i];
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(corePos.x, corePos.y, coreR * 0.8, a - 0.32, a);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = satColors[i];
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 3D-illusion faceted Quantum Crystal Octahedron
+  const cryR = coreR * 0.56 * breath;
+  const cRot = t * 0.34;
+  const vx = (idx) => Math.cos(cRot + idx * (Math.PI / 2)) * cryR;
+  const vy = (idx) => Math.sin(cRot + idx * (Math.PI / 2)) * cryR;
+  const facetFills = [
+    'rgba(255, 255, 255, 0.34)',
+    'rgba(0, 240, 255, 0.24)',
+    'rgba(255, 184, 0, 0.24)',
+    'rgba(255, 42, 133, 0.2)',
+  ];
+  for (let f = 0; f < 4; f++) {
+    const n = (f + 1) % 4;
+    ctx.fillStyle = hitAlpha > 0.2 ? 'rgba(255, 90, 110, 0.32)' : facetFills[f];
+    ctx.beginPath();
+    ctx.moveTo(corePos.x, corePos.y);
+    ctx.lineTo(corePos.x + vx(f), corePos.y + vy(f));
+    ctx.lineTo(corePos.x + vx(n), corePos.y + vy(n));
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.strokeStyle = hitAlpha > 0.2 ? '#FFB3C1' : '#FFFFFF';
   ctx.lineWidth = 1.4;
-  drawPolygon(ctx, corePos.x, corePos.y, coreR * 0.48, 4, t * 0.55);
-  ctx.stroke();
-  drawPolygon(ctx, corePos.x, corePos.y, coreR * 0.48, 4, t * 0.55 + Math.PI / 4);
+  drawPolygon(ctx, corePos.x, corePos.y, cryR, 4, cRot);
   ctx.stroke();
 
-  // Radiant inner seed
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = hitAlpha > 0.2 ? '#FFD0D8' : theme.coreInner;
+  ctx.strokeStyle = 'rgba(255, 234, 176, 0.65)';
+  ctx.lineWidth = 1.0;
+  for (let f = 0; f < 4; f++) {
+    ctx.beginPath();
+    ctx.moveTo(corePos.x, corePos.y);
+    ctx.lineTo(corePos.x + vx(f), corePos.y + vy(f));
+    ctx.stroke();
+  }
+
+  // Radiant star-flare singularity seed
+  const flareR = coreR * 0.34 * breath;
+  ctx.fillStyle = hitAlpha > 0.2 ? '#FFD0D8' : '#FFFFFF';
   ctx.beginPath();
-  ctx.arc(corePos.x, corePos.y, coreR * 0.2, 0, Math.PI * 2);
+  ctx.moveTo(corePos.x, corePos.y - flareR);
+  ctx.quadraticCurveTo(corePos.x, corePos.y, corePos.x + flareR, corePos.y);
+  ctx.quadraticCurveTo(corePos.x, corePos.y, corePos.x, corePos.y + flareR);
+  ctx.quadraticCurveTo(corePos.x, corePos.y, corePos.x - flareR, corePos.y);
+  ctx.quadraticCurveTo(corePos.x, corePos.y, corePos.x, corePos.y - flareR);
+  ctx.closePath();
   ctx.fill();
   ctx.restore();
 

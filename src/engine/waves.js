@@ -62,9 +62,9 @@ export function buildWaveQueue(waveNumber, laneCount = 4, difficultyId = 'standa
     pushGroup(9, 'swarmer', 0.68, 1.02);
     pushGroup(4, 'splitter', 1.15, 1.02, 1, 2);
   } else {
-    // True exponential curve for 40-wave campaign & Endless
-    const expScale = Math.pow(1.135, waveNumber - 4);
-    const speedScale = Math.min(1.42, 1 + Math.max(0, waveNumber - 8) * 0.012);
+    // Smooth exponential curve for 40-wave campaign & Endless
+    const expScale = Math.pow(1.088, waveNumber - 4);
+    const speedScale = Math.min(1.28, 1 + Math.max(0, waveNumber - 8) * 0.01);
 
     const swarmerCount = Math.min(28, 7 + Math.floor(waveNumber * 0.65));
     const aegisCount = Math.min(14, 2 + Math.floor(waveNumber * 0.32));
@@ -123,7 +123,7 @@ export function buildWaveQueue(waveNumber, laneCount = 4, difficultyId = 'standa
       const bossType = BOSS_ROTATION[bossSlot];
       const bossCount = waveNumber > MAX_WAVES ? 1 + Math.floor((waveNumber - MAX_WAVES) / 15) : 1;
       cursor += 0.85;
-      pushGroup(bossCount, bossType, 2.5, expScale * 1.15, Math.min(1.16, speedScale), waveNumber);
+      pushGroup(bossCount, bossType, 2.5, expScale * 1.05, Math.min(1.14, speedScale), waveNumber);
     }
   }
 
@@ -172,21 +172,14 @@ export class WaveManager {
     }
 
     if (this.queue.length === 0 && state.enemies.length === 0) {
-      const bonus = 25 + state.wave * 4;
+      const bonus = 35 + state.wave * 6;
       const diff = DIFFICULTIES[state.difficultyId] || DIFFICULTIES.standard;
       state.flux += bonus;
       state.score += Math.round((bonus * 2 + state.wave * 60) * diff.scoreMult);
 
-      // Post-wave 20% structural recovery + EMP clear
+      // Clear any lingering Boss EMP cooldowns at wave end
       for (let i = 0; i < state.towers.length; i++) {
-        const tw = state.towers[i];
-        tw.disabledTimer = 0;
-        tw.overheatTimer = 0;
-        tw.rechargeTimer = 0;
-        tw.heat = 0;
-        if (tw.hp < tw.maxHp) {
-          tw.hp = Math.min(tw.maxHp, tw.hp + Math.round(tw.maxHp * 0.2));
-        }
+        state.towers[i].clearEmp();
       }
 
       if (state.wave >= state.maxWaves && !state.endless) {

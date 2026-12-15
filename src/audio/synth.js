@@ -13,6 +13,9 @@ export class SynthAudio {
     this._lastPulseAt = 0;
     this._lastTeslaAt = 0;
     this._lastSolarAt = 0;
+    this._lastRailAt = 0;
+    this._lastNovaAt = 0;
+    this._lastVortexAt = 0;
     this._lastHapticAt = 0;
   }
 
@@ -188,6 +191,30 @@ export class SynthAudio {
     if (nowMs - this._lastSolarAt < 260) return;
     this._lastSolarAt = nowMs;
     this._tone({ freq: 240, endFreq: 290, type: 'sine', duration: 0.14, gain: 0.04 });
+  }
+
+  playRailShot() {
+    const nowMs = performance.now();
+    if (nowMs - this._lastRailAt < 120) return;
+    this._lastRailAt = nowMs;
+    this._tone({ freq: 1680, endFreq: 210, type: 'sawtooth', duration: 0.16, gain: 0.12 });
+    this._tone({ freq: 2400, endFreq: 520, type: 'triangle', duration: 0.11, gain: 0.07, delay: 0.01 });
+  }
+
+  playNovaBlast() {
+    const nowMs = performance.now();
+    if (nowMs - this._lastNovaAt < 130) return;
+    this._lastNovaAt = nowMs;
+    this._tone({ freq: 195, endFreq: 55, type: 'sawtooth', duration: 0.22, gain: 0.14 });
+    this._tone({ freq: 440, endFreq: 140, type: 'triangle', duration: 0.14, gain: 0.08, delay: 0.015 });
+  }
+
+  playVortexPulse() {
+    const nowMs = performance.now();
+    if (nowMs - this._lastVortexAt < 160) return;
+    this._lastVortexAt = nowMs;
+    this._tone({ freq: 290, endFreq: 130, type: 'sine', duration: 0.24, gain: 0.12 });
+    this._tone({ freq: 435, endFreq: 220, type: 'triangle', duration: 0.18, gain: 0.07, delay: 0.02 });
   }
 
   playKill(isBoss = false) {

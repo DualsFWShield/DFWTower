@@ -35,9 +35,7 @@ export class Tower {
     this.level = 1;
     this.totalInvested = purchaseCost !== null ? purchaseCost : def.cost;
 
-    // Structural integrity & EMP disable state
-    this.maxHp = this.computeMaxHp();
-    this.hp = this.maxHp;
+    // Boss EMP cooldown state (structures are indestructible)
     this.disabledTimer = 0;
     this.damageFlash = 0;
 
@@ -49,7 +47,7 @@ export class Tower {
     this.avgHitMultiplier = 1;
     this.lastDischargeTime = -99;
 
-    // Auto-targeting Laser Turret runtime & cooldown/overheat state
+    // Auto-targeting Laser Turret runtime state
     this.overcharged = false;
     this.cooldown = 0;
     this.targetId = null;
@@ -61,11 +59,6 @@ export class Tower {
     this.secBeamEndX = null;
     this.secBeamEndY = null;
     this.firingFlash = 0;
-
-    this.heat = 0; // Solar 0..100
-    this.overheatTimer = 0;
-    this.burstCount = 0; // Tesla 0..4
-    this.rechargeTimer = 0;
   }
 
   get def() {
@@ -74,11 +67,6 @@ export class Tower {
 
   get isTurret() {
     return this.def.category === 'turret';
-  }
-
-  computeMaxHp() {
-    const base = this.def.baseHp || 120;
-    return Math.round(base * (1 + (this.level - 1) * 0.35));
   }
 
   getStats() {
@@ -105,18 +93,9 @@ export class Tower {
   upgrade() {
     const cost = this.getUpgradeCost();
     if (cost === null) return 0;
-    const prevMax = this.maxHp;
     this.level += 1;
     this.totalInvested += cost;
-    this.maxHp = this.computeMaxHp();
-    this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMax) + Math.round(this.maxHp * 0.15));
     return cost;
-  }
-
-  takeDamage(amount) {
-    this.hp = Math.max(0, this.hp - amount);
-    this.damageFlash = 1;
-    return this.hp <= 0;
   }
 
   applyEmp(duration) {
@@ -129,14 +108,7 @@ export class Tower {
     this.rampTime = 0;
   }
 
-  getRepairCost() {
-    if (this.hp >= this.maxHp && this.disabledTimer <= 0) return 0;
-    const missingFrac = Math.max(0.15, (this.maxHp - this.hp) / Math.max(1, this.maxHp));
-    return Math.max(10, Math.round(this.def.cost * 0.35 * missingFrac));
-  }
-
-  repair() {
-    this.hp = this.maxHp;
+  clearEmp() {
     this.disabledTimer = 0;
   }
 

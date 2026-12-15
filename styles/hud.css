@@ -407,7 +407,9 @@
   position: absolute;
   top: calc(58px + env(safe-area-inset-top));
   right: calc(14px + env(safe-area-inset-right));
-  width: min(312px, calc(100vw - 24px));
+  width: min(326px, calc(100vw - 24px));
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
@@ -449,6 +451,18 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
+}
+
+.lab-map-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.lab-map-grid .lab-chip {
+  padding: 6px 7px;
+  font-size: 9.5px;
+  text-align: left;
 }
 
 .lab-chip {
@@ -1162,31 +1176,63 @@
     display: flex;
   }
   .hud-topbar {
-    gap: 6px;
-    padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px 6px;
+    padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left));
   }
-  .hud-top-center {
-    align-items: flex-start;
-  }
+  .hud-top-center,
   .top-row-main {
-    justify-content: flex-start;
-    gap: 5px;
+    display: contents;
   }
   .status-pill {
-    gap: 7px;
-    padding: 6px 10px;
-    font-size: 11px;
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+    gap: 6px;
+    padding: 5px 8px;
+    font-size: 10.5px;
   }
   .stat-value {
-    font-size: 11.5px;
-  }
-  .cta-wave {
-    padding: 7px 11px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .hud-controls {
-    padding: 4px 5px;
-    gap: 3px;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    padding: 3px 4px;
+    gap: 2px;
+  }
+  .overdrive-btn {
+    min-width: 46px;
+    padding: 0 5px;
+  }
+  .hud-controls .ctrl-btn {
+    height: 28px;
+    min-width: 28px;
+  }
+  .cta-wave {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    padding: 5px 14px;
+    font-size: 10px;
+  }
+  .boss-bar {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: center;
+  }
+  .toast-banner {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    justify-self: center;
+  }
+  .lab-menu {
+    top: calc(46px + env(safe-area-inset-top));
   }
   .build-info-bar {
     padding: 4px 10px;

@@ -83,7 +83,6 @@ export function serializeRun(state) {
       angleDeg: t.angleDeg,
       level: t.level,
       totalInvested: t.totalInvested,
-      hp: Math.round(t.hp),
     })),
     savedAt: Date.now(),
   };
@@ -136,7 +135,6 @@ export function applySavedRunToState(state, saved) {
   state.overdrive = Number.isFinite(saved.overdrive) ? saved.overdrive : 0;
   state.overdriveTimer = 0;
   state.overdriveCooldown = 0;
-  state.repairCooldown = 0;
   state.buildCooldowns = {};
   state.perks = saved.perks && typeof saved.perks === 'object' ? { ...saved.perks } : {};
   state.pendingPerkChoices = state.phase === 'perk' ? saved.pendingPerkChoices : null;
@@ -153,8 +151,6 @@ export function applySavedRunToState(state, saved) {
       angleDeg: rawT.angleDeg,
     });
     tw.level = Math.max(1, Math.min(5, rawT.level || 1));
-    tw.maxHp = tw.computeMaxHp();
-    tw.hp = Number.isFinite(rawT.hp) ? Math.max(1, Math.min(tw.maxHp, rawT.hp)) : tw.maxHp;
     if (Number.isFinite(rawT.totalInvested)) {
       tw.totalInvested = rawT.totalInvested;
     }
@@ -204,7 +200,6 @@ export function createInitialState(mapId = MAP_ORDER[0], difficultyId = 'standar
     overdrive: 0,
     overdriveTimer: 0,
     overdriveCooldown: 0,
-    repairCooldown: 0,
 
     perks: {},
     pendingPerkChoices: null,

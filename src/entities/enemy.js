@@ -141,9 +141,11 @@ export class Enemy {
       mult *= 1.25;
     }
 
-    // Leech resists un-amplified white beams
+    // Leech & Disruptor resist un-amplified white beams
     if (this.type === 'leech' && color === 'white' && !pierceShield) {
       mult *= 0.6;
+    } else if (this.type === 'disruptor' && color === 'white' && !pierceShield) {
+      mult *= 0.75;
     }
 
     // Boss chromatic immunity
@@ -293,7 +295,8 @@ export class Enemy {
       slowMult *= 1 - OVERDRIVE_CONFIG.slowFactor;
     }
 
-    const speedPx = this.speedTiles * grid.cellSize * slowMult;
+    const rageMult = this.type === 'ravager' && this.hp < this.maxHp * 0.5 ? 1.28 : 1;
+    const speedPx = this.speedTiles * rageMult * grid.cellSize * slowMult;
     this.distance += speedPx * dt;
     this.updatePosition(grid);
 

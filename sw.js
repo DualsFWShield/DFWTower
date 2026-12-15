@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dfwtower-v5';
+const CACHE_NAME = 'dfwtower-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',

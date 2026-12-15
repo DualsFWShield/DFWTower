@@ -27,7 +27,16 @@ function drawStarFlare(ctx, x, y, r, color) {
 }
 
 export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {}) {
-  const { level = 1, charge = 0, activeHitCount = 0, isGhost = false, elapsedTime = 0 } = options;
+  const {
+    level = 1,
+    charge = 0,
+    activeHitCount = 0,
+    isGhost = false,
+    elapsedTime = 0,
+    aimAngle = 0,
+    overcharged = false,
+    firingFlash = 0,
+  } = options;
   const r = cs * 0.39;
   const rad = angleDeg * DEG2RAD;
 
@@ -36,7 +45,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.globalAlpha = 0.58;
   }
 
-  // Subtle machined mounting plinth under every tower
   if (!isGhost) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.beginPath();
@@ -44,11 +52,18 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.fill();
   }
 
+  if (overcharged && !isGhost) {
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.72)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.15, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   if (type === 'emitter') {
     ctx.translate(x, y);
     ctx.rotate(rad);
 
-    // Anodized dark-titanium hexagonal chassis with metallic gradient
     const chassisGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r * 1.1);
     chassisGrad.addColorStop(0, '#2C374B');
     chassisGrad.addColorStop(1, theme.towerBase);
@@ -59,14 +74,12 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.lineWidth = level === 3 ? 2.1 : 1.5;
     ctx.stroke();
 
-    // Inner cooling collar
     ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Machined emitter nozzle barrel
     ctx.fillStyle = '#38465E';
     ctx.strokeStyle = '#B8CDE8';
     ctx.lineWidth = 1.2;
@@ -75,7 +88,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.fill();
     ctx.stroke();
 
-    // Glowing collimation core
     const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.36);
     coreGrad.addColorStop(0, '#FFFFFF');
     coreGrad.addColorStop(0.55, '#9CEEFF');
@@ -90,7 +102,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.arc(r * 0.96, 0, r * 0.13, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'mirror') {
-    // Rotary degree dial base
     const baseGrad = ctx.createRadialGradient(x - r * 0.2, y - r * 0.2, 1, x, y, r * 0.72);
     baseGrad.addColorStop(0, '#263042');
     baseGrad.addColorStop(1, theme.towerBase);
@@ -102,7 +113,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.fill();
     ctx.stroke();
 
-    // Subtle rotary dial ticks
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 1;
     for (let i = 0; i < 8; i++) {
@@ -116,7 +126,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.translate(x, y);
     ctx.rotate(rad);
 
-    // Anodized bracket backing + thick quartz reflective plate
     const halfLen = r * 1.06;
     ctx.fillStyle = '#334257';
     ctx.beginPath();
@@ -132,13 +141,11 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.roundRect(-halfLen + 1, -2.2, halfLen * 2 - 2, 4.4, 2.2);
     ctx.fill();
 
-    // Center pivot cap
     ctx.fillStyle = '#E6F4FF';
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'prism') {
-    // Circular optical rotary mount
     ctx.fillStyle = 'rgba(18, 24, 36, 0.72)';
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.lineWidth = 1;
@@ -150,13 +157,11 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.translate(x, y);
     ctx.rotate(rad);
 
-    // Beveled crystalline equilateral prism
     const pr = r * 1.08;
     const p1x = pr, p1y = 0;
     const p2x = -pr * 0.72, p2y = -pr * 0.88;
     const p3x = -pr * 0.72, p3y = pr * 0.88;
 
-    // 3 shaded crystal facets meeting at internal apex
     ctx.fillStyle = 'rgba(0, 240, 255, 0.24)';
     ctx.beginPath();
     ctx.moveTo(0, 0); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y);
@@ -172,7 +177,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.moveTo(0, 0); ctx.lineTo(p2x, p2y); ctx.lineTo(p3x, p3y);
     ctx.closePath(); ctx.fill();
 
-    // Outer glass bevel stroke
     ctx.strokeStyle = '#E8F7FF';
     ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
@@ -181,7 +185,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.closePath();
     ctx.stroke();
 
-    // Specular facet ribs
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -190,7 +193,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.moveTo(0, 0); ctx.lineTo(p3x, p3y);
     ctx.stroke();
   } else if (type === 'fork') {
-    // Dichroic half-silvered beam-splitter cube
     ctx.fillStyle = 'rgba(18, 24, 36, 0.75)';
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
     ctx.lineWidth = 1;
@@ -215,7 +217,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.fill();
     ctx.stroke();
 
-    // Diagonal dichroic mirror film
     ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -223,7 +224,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.lineTo(s * 0.78, s * 0.78);
     ctx.stroke();
 
-    // Diverted output indicator arrow along +X (angleDeg)
     ctx.fillStyle = '#00F0FF';
     ctx.beginPath();
     ctx.moveTo(r * 1.05, 0);
@@ -244,7 +244,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.fill();
     ctx.stroke();
 
-    // 4 harmonic capacitor coils
     const rot = elapsedTime * (activeHitCount >= 2 ? 1.8 : 0.45);
     ctx.strokeStyle = activeHitCount > 0 ? 'rgba(0, 240, 255, 0.65)' : 'rgba(255, 255, 255, 0.28)';
     ctx.lineWidth = 1.4;
@@ -255,7 +254,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
       ctx.stroke();
     }
 
-    // Charge radial progress arc
     if (charge > 0) {
       ctx.strokeStyle = '#00F0FF';
       ctx.lineWidth = 3;
@@ -265,7 +263,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
       ctx.stroke();
     }
 
-    // Center crystal core
     const pulse = 0.24 + (activeHitCount > 0 ? 0.05 * Math.sin(elapsedTime * 8) : 0);
     ctx.fillStyle = activeHitCount > 0 ? '#00F0FF' : '#8FA6C4';
     ctx.beginPath();
@@ -275,7 +272,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.translate(x, y);
     ctx.rotate(rad);
 
-    // Anodized lens cradle arcs
     ctx.strokeStyle = theme.towerStroke;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -285,7 +281,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.arc(0, 0, r * 0.96, Math.PI * 0.26, Math.PI * 0.74);
     ctx.stroke();
 
-    // Primary amber convex condenser lens
     const l1 = ctx.createLinearGradient(-r * 0.4, -r * 0.8, r * 0.05, r * 0.8);
     l1.addColorStop(0, 'rgba(255, 215, 110, 0.45)');
     l1.addColorStop(1, 'rgba(255, 184, 0, 0.14)');
@@ -297,7 +292,6 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.fill();
     ctx.stroke();
 
-    // Secondary cyan-white condenser lens
     const l2 = ctx.createLinearGradient(0, -r * 0.8, r * 0.45, r * 0.8);
     l2.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
     l2.addColorStop(1, 'rgba(0, 240, 255, 0.14)');
@@ -308,11 +302,119 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.ellipse(r * 0.24, 0, r * 0.24, r * 0.86, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  } else if (type === 'pulse') {
+    // Auto-targeting Pulse Laser Turret (twin rail barrel)
+    ctx.fillStyle = theme.towerBase;
+    ctx.strokeStyle = '#60A5FA';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.translate(x, y);
+    ctx.rotate(aimAngle);
+
+    ctx.fillStyle = '#25354D';
+    ctx.strokeStyle = '#93C5FD';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.45, -r * 0.42, r * 0.9, r * 0.84, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Twin precision rails
+    ctx.fillStyle = firingFlash > 0.2 ? '#FFFFFF' : '#60A5FA';
+    ctx.fillRect(r * 0.2, -r * 0.28, r * 0.85, r * 0.16);
+    ctx.fillRect(r * 0.2, r * 0.12, r * 0.85, r * 0.16);
+
+    ctx.fillStyle = '#E0F2FE';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'cryo') {
+    // Cryo Lock-On Turret (octagonal cryo core + triple crystal emitters)
+    drawPolygon(ctx, x, y, r * 0.94, 8, Math.PI / 8);
+    ctx.fillStyle = '#0D2235';
+    ctx.fill();
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.translate(x, y);
+    ctx.rotate(aimAngle);
+
+    ctx.fillStyle = 'rgba(0, 240, 255, 0.28)';
+    ctx.strokeStyle = '#7DD3FC';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.95, 0);
+    ctx.lineTo(-r * 0.4, -r * 0.52);
+    ctx.lineTo(-r * 0.22, 0);
+    ctx.lineTo(-r * 0.4, r * 0.52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#EEFEFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'tesla') {
+    // Tesla Ion Coil Turret
+    const tGrad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    tGrad.addColorStop(0, '#3B1D6E');
+    tGrad.addColorStop(1, '#120E24');
+    ctx.fillStyle = tGrad;
+    ctx.strokeStyle = '#C084FC';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Copper/violet coil rings
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.64, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = firingFlash > 0.2 ? '#FFFFFF' : '#D8B4FE';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'solar') {
+    // Solar Thermal Cannon
+    const sGrad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    sGrad.addColorStop(0, '#4B2809');
+    sGrad.addColorStop(1, '#18110B');
+    drawPolygon(ctx, x, y, r * 0.98, 6, 0);
+    ctx.fillStyle = sGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#FFB800';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+
+    ctx.translate(x, y);
+    ctx.rotate(aimAngle);
+
+    ctx.fillStyle = '#45260A';
+    ctx.strokeStyle = '#FCD34D';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.35, -r * 0.34, r * 1.18, r * 0.68, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = firingFlash > 0.2 ? '#FFFBEB' : '#FFB800';
+    ctx.beginPath();
+    ctx.arc(r * 0.15, 0, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
 
-  // Level pips underneath tower
   if (!isGhost && level > 1) {
     ctx.save();
     const pipY = y + r * 1.15;
@@ -353,7 +455,6 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
     return;
   }
 
-  // Pass 1: Soft outer bloom
   for (let i = 0; i < beams.length; i++) {
     const b = beams[i];
     const palette = BEAM_COLORS[b.color] || BEAM_COLORS.white;
@@ -367,7 +468,6 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
     ctx.stroke();
   }
 
-  // Pass 2: Mid saturated glow
   for (let i = 0; i < beams.length; i++) {
     const b = beams[i];
     const palette = BEAM_COLORS[b.color] || BEAM_COLORS.white;
@@ -381,7 +481,6 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
     ctx.stroke();
   }
 
-  // Pass 3: Crisp pure white core + traveling photon pulse beads
   for (let i = 0; i < beams.length; i++) {
     const b = beams[i];
     const palette = BEAM_COLORS[b.color] || BEAM_COLORS.white;
@@ -394,12 +493,11 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
     ctx.lineTo(b.x2, b.y2);
     ctx.stroke();
 
-    // Animated traveling photon pulse along beam
     const dx = b.x2 - b.x1;
     const dy = b.y2 - b.y1;
     const len = Math.hypot(dx, dy);
     if (len > 16) {
-      const phase = ((elapsedTime * 2.1 + i * 0.29) % 1);
+      const phase = (elapsedTime * 2.1 + i * 0.29) % 1;
       const px = b.x1 + dx * phase;
       const py = b.y1 + dy * phase;
       ctx.fillStyle = palette.core;
@@ -409,9 +507,51 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
       ctx.fill();
     }
 
-    // Endpoint star flare
     ctx.globalAlpha = 0.78;
     drawStarFlare(ctx, b.x2, b.y2, 5.2 * Math.min(1.45, w), palette.core);
+  }
+
+  ctx.restore();
+}
+
+function renderTurretBeams(ctx, towers, grid) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+
+  for (let i = 0; i < towers.length; i++) {
+    const tw = towers[i];
+    if (tw.type !== 'cryo' && tw.type !== 'solar') continue;
+    if (tw.beamEndX === null || tw.beamEndY === null) continue;
+
+    const pos = grid.cellToWorld(tw.col, tw.row);
+    const color = tw.type === 'cryo' ? '#00F0FF' : '#FFB800';
+    const rampScale = tw.type === 'solar' ? 1 + (tw.rampTime / 3.0) * 1.1 : 1;
+
+    const drawContinuous = (ex, ey) => {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = 8 * rampScale;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 1.9 * rampScale;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      drawStarFlare(ctx, ex, ey, 6 * rampScale, '#FFFFFF');
+    };
+
+    drawContinuous(tw.beamEndX, tw.beamEndY);
+    if (tw.secBeamEndX !== null && tw.secBeamEndY !== null) {
+      drawContinuous(tw.secBeamEndX, tw.secBeamEndY);
+    }
   }
 
   ctx.restore();
@@ -428,7 +568,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
 
     ctx.save();
 
-    // Smooth glowing motion wake trail
     if (e.trail.length > 1) {
       ctx.lineCap = 'round';
       for (let t = 0; t < e.trail.length - 1; t++) {
@@ -447,15 +586,22 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
     }
 
     // Status aura indicators
-    if (e.slowTimer > 0) {
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.6)';
+    if (e.freezeTimer > 0) {
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.26)';
+      ctx.strokeStyle = '#BAE6FD';
+      ctx.lineWidth = 1.8;
+      drawPolygon(ctx, e.x, e.y, r * 1.28, 6, 0);
+      ctx.fill();
+      ctx.stroke();
+    } else if (e.slowTimer > 0 || e.cryoSlowTimer > 0) {
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.65)';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(e.x, e.y, r * 1.26, 0, Math.PI * 2);
       ctx.stroke();
     }
-    if (e.vulnTimer > 0) {
-      ctx.strokeStyle = 'rgba(255, 42, 133, 0.76)';
+    if (e.vulnTimer > 0 || e.ionVulnTimer > 0) {
+      ctx.strokeStyle = e.ionVulnTimer > 0 ? 'rgba(192, 132, 252, 0.8)' : 'rgba(255, 42, 133, 0.76)';
       ctx.lineWidth = 1.6;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
@@ -464,7 +610,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.setLineDash([]);
     }
 
-    // Boss chromatic resistance ring
     if (e.type === 'boss' && e.resistColor) {
       const rc = BEAM_COLORS[e.resistColor]?.mid || '#FFFFFF';
       ctx.strokeStyle = rc;
@@ -476,7 +621,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.globalAlpha = 1;
     }
 
-    // Sleek organic-tech silhouettes per enemy archetype
     const flash = e.hitFlash > 0.25;
     ctx.save();
     ctx.translate(e.x, e.y);
@@ -489,7 +633,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.fillStyle = hullGrad;
       ctx.strokeStyle = flash ? '#FFFFFF' : '#FF9BAE';
       ctx.lineWidth = 1.4;
-      // Swept dart interceptor
       ctx.beginPath();
       ctx.moveTo(r * 1.15, 0);
       ctx.quadraticCurveTo(r * 0.1, -r * 0.55, -r * 0.95, -r * 0.85);
@@ -499,7 +642,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.fill();
       ctx.stroke();
 
-      // Thruster core
       ctx.fillStyle = '#FFE4EA';
       ctx.beginPath();
       ctx.arc(-r * 0.15, 0, r * 0.24, 0, Math.PI * 2);
@@ -516,7 +658,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.fill();
       ctx.stroke();
 
-      // Inner shield dome
       ctx.fillStyle = 'rgba(255, 226, 138, 0.22)';
       ctx.strokeStyle = e.vulnTimer > 0 ? '#FF2A85' : '#FFF4C8';
       ctx.lineWidth = 1.2;
@@ -538,7 +679,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.stroke();
 
       if (e.type === 'splitter') {
-        // Orbiting containment ring
         ctx.strokeStyle = 'rgba(223, 194, 255, 0.65)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
@@ -553,7 +693,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.fillStyle = wGrad;
       ctx.strokeStyle = '#BAE6FD';
       ctx.lineWidth = 1.4;
-      // Sleek crescent stealth phantom
       ctx.beginPath();
       ctx.moveTo(r * 1.2, 0);
       ctx.bezierCurveTo(r * 0.4, -r * 0.9, -r * 0.6, -r * 0.95, -r * 1.05, -r * 0.5);
@@ -575,7 +714,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.fill();
       ctx.stroke();
 
-      // Specular chrome band
       ctx.strokeStyle = '#E2E8F0';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -583,7 +721,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.lineTo(r * 0.55, -r * 0.25);
       ctx.stroke();
     } else if (e.type === 'boss') {
-      // Dreadnought multi-layered boss
       const bGrad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
       bGrad.addColorStop(0, flash ? '#FFFFFF' : '#FF77AA');
       bGrad.addColorStop(0.55, '#6D1439');
@@ -595,7 +732,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.fill();
       ctx.stroke();
 
-      // Inner counter-rotating core & 6 satellite nodes
       ctx.strokeStyle = '#FFC2D9';
       ctx.lineWidth = 1.3;
       drawPolygon(ctx, 0, 0, r * 0.56, 6, -e.spinAngle);
@@ -611,7 +747,6 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
     }
     ctx.restore();
 
-    // Thin radial HP ring around enemy
     const hpFrac = Math.max(0, Math.min(1, e.hp / e.maxHp));
     if (hpFrac < 0.999 || e.type === 'boss' || e.type === 'aegis' || e.type === 'mirror_drone') {
       const hpR = r + 4.5;
@@ -636,7 +771,6 @@ function renderParticlesAndFx(ctx, particles, state) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
-  // Optical surface 4-point star flares at active hit points
   if (state.beamHits && state.beamHits.length > 0) {
     for (let i = 0; i < state.beamHits.length; i++) {
       const hp = state.beamHits[i];
@@ -645,6 +779,38 @@ function renderParticlesAndFx(ctx, particles, state) {
       ctx.globalAlpha = 0.72;
       drawStarFlare(ctx, hp.x, hp.y, pulse, hex);
     }
+  }
+
+  // Pulse laser bolts & Tesla jagged ion arcs
+  for (let i = 0; i < particles.bolts.length; i++) {
+    const b = particles.bolts[i];
+    if (!b.active) continue;
+    const alpha = Math.max(0, b.life / b.maxLife);
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = b.width;
+    ctx.beginPath();
+    ctx.moveTo(b.x1, b.y1);
+    if (b.jagged) {
+      const segments = 4;
+      const dx = b.x2 - b.x1;
+      const dy = b.y2 - b.y1;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len;
+      const ny = dx / len;
+      for (let s = 1; s < segments; s++) {
+        const t = s / segments;
+        const jitter = Math.sin(b.seed + s * 7.3) * 9;
+        ctx.lineTo(b.x1 + dx * t + nx * jitter, b.y1 + dy * t + ny * jitter);
+      }
+    }
+    ctx.lineTo(b.x2, b.y2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = Math.max(1, b.width * 0.45);
+    ctx.stroke();
   }
 
   for (let i = 0; i < particles.shockwaves.length; i++) {
@@ -703,6 +869,7 @@ export function renderFX(ctx, grid, state, particles, theme) {
   }
 
   renderBeamsList(ctx, state.beams, false, state.elapsedTime);
+  renderTurretBeams(ctx, state.towers, grid);
 
   for (let i = 0; i < state.towers.length; i++) {
     const t = state.towers[i];
@@ -712,6 +879,9 @@ export function renderFX(ctx, grid, state, particles, theme) {
       charge: t.charge,
       activeHitCount: t.activeHitCount,
       elapsedTime: state.elapsedTime,
+      aimAngle: t.aimAngle,
+      overcharged: t.overcharged,
+      firingFlash: t.firingFlash,
     });
   }
 

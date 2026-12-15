@@ -23,9 +23,15 @@ export class Enemy {
     this.reward = def.reward;
     this.coreDamage = def.coreDamage;
 
-    // Chromatic status timers (seconds)
+    // Chromatic & turret status timers (seconds)
     this.slowTimer = 0;
+    this.cryoSlowTimer = 0;
+    this.cryoSlowAmount = 0;
+    this.freezeBuild = 0; // 0..100
+    this.freezeTimer = 0; // >0 = frozen solid
+    this.freezeCooldown = 0;
     this.vulnTimer = 0;
+    this.ionVulnTimer = 0;
     this.burnTimer = 0;
     this.burnDps = 0;
 
@@ -38,9 +44,10 @@ export class Enemy {
     this.resistTimer = 0;
     this.resistIndex = 0;
 
-    // Combo tracking for kill bonus
+    // Combo & kill attribution
     this.lastHitBounced = false;
     this.lastHitChromatic = false;
+    this.killedBySolarOvercharged = false;
 
     // Motion wake trail
     this.trail = [];
@@ -53,6 +60,7 @@ export class Enemy {
     this.damagePopupTimer = 0;
     this.damagePopupColor = '#FFFFFF';
     this.dead = false;
+    this.deathHandled = false;
     this.reachedCore = false;
   }
 
@@ -72,19 +80,34 @@ export class Enemy {
 
   applyHit(rawDamage, color, pierceShield = false, beamMultiplier = 1, dt = 0, meta = {}) {
     if (this.dead) return 0;
-    const { bounces = 0, state = null } = meta;
+    const {
+      bounces = 0,
+      state = null,
+      isCrit = false,
+      ionVuln = false,
+      antiArmorBonus = 0,
+      solarBurnDps = 0,
+      solarOvercharged = false,
+      suppressPopup = false,
+    } = meta;
 
     const cryoStacks = state ? getPerkCount(state, 'cryo_dispersion') : 0;
 
-    // Apply chromatic status effects
     if (color === 'cyan') {
       this.slowTimer = CHROMATIC_EFFECTS.cyan.duration + cryoStacks * 1.0;
     } else if (color === 'magenta') {
       this.vulnTimer = CHROMATIC_EFFECTS.magenta.duration;
     } else if (color === 'amber') {
       this.burnTimer = CHROMATIC_EFFECTS.amber.duration;
-      const candidateDps = CHROMATIC_EFFECTS.amber.baseBurnDps * Math.max(1, beamMultiplier * 0.78);
+      const candidateDps =
+        solarBurnDps > 0
+          ? solarBurnDps
+          : CHROMATIC_EFFECTS.amber.baseBurnDps * Math.max(1, beamMultiplier * 0.78);
       this.burnDps = Math.max(this.burnDps, candidateDps);
+    }
+
+    if (ionVuln) {
+      this.ionVulnTimer = 2.2;
     }
 
     if (bounces >= 1) this.lastHitBounced = true;
@@ -92,17 +115,25 @@ export class Enemy {
 
     let mult = 1.0;
 
-    // Armor calculation (pierceShield from Amp bypasses armor; Magenta weakens armor)
+    // Armor calculation (Amp pierces; Magenta weakens armor; Ion deals bonus vs armor)
     if (!pierceShield && this.armor > 0) {
-      const effectiveArmor = this.vulnTimer > 0
-        ? (this.type === 'aegis' ? CHROMATIC_EFFECTS.magenta.aegisReducedArmor : this.armor * 0.3)
-        : this.armor;
+      const effectiveArmor =
+        this.vulnTimer > 0
+          ? this.type === 'aegis'
+            ? CHROMATIC_EFFECTS.magenta.aegisReducedArmor
+            : this.armor * 0.3
+          : this.armor;
       mult *= 1 - effectiveArmor;
     }
+    if (antiArmorBonus > 0 && this.armor > 0) {
+      mult *= 1 + antiArmorBonus;
+    }
 
-    // Vulnerability bonus from Magenta (+35% damage from all sources)
     if (this.vulnTimer > 0) {
       mult *= 1 + CHROMATIC_EFFECTS.magenta.vulnBonus;
+    }
+    if (this.ionVulnTimer > 0) {
+      mult *= 1.25;
     }
 
     // Boss chromatic immunity (reduces matching chromatic beam by 70% unless Amp-pierced)
@@ -113,16 +144,42 @@ export class Enemy {
     const dealt = rawDamage * mult;
     this.hp -= dealt;
     this.hitFlash = Math.min(1, this.hitFlash + (dt > 0 ? 0.35 : 0.75));
-    this.damagePopupAccum += dealt;
-    if (color !== 'white') {
-      this.damagePopupColor = color;
+    if (!suppressPopup) {
+      this.damagePopupAccum += dealt;
+      if (isCrit) {
+        this.damagePopupColor = '#FFE66D';
+      } else if (color !== 'white') {
+        this.damagePopupColor = color;
+      }
     }
 
     if (this.hp <= 0) {
       this.hp = 0;
       this.dead = true;
+      if (solarOvercharged) {
+        this.killedBySolarOvercharged = true;
+      }
     }
     return dealt;
+  }
+
+  applyCryoChill(slowAmount, freezeGain, dt, particles) {
+    if (this.dead) return false;
+    this.cryoSlowTimer = 0.35;
+    this.cryoSlowAmount = Math.max(this.cryoSlowAmount, slowAmount);
+
+    let frozeNow = false;
+    if (this.freezeTimer <= 0 && this.freezeCooldown <= 0) {
+      this.freezeBuild += freezeGain * dt * (this.type === 'boss' ? 0.42 : 1.0);
+      if (this.freezeBuild >= 100) {
+        this.freezeBuild = 0;
+        this.freezeTimer = this.type === 'boss' ? 0.45 : 0.78;
+        this.freezeCooldown = 2.6;
+        frozeNow = true;
+        particles.spawnFloatingText(this.x, this.y - 14, 'GELÉ', '#7DD3FC');
+      }
+    }
+    return frozeNow;
   }
 
   applyKnockback(distPx) {
@@ -136,23 +193,31 @@ export class Enemy {
   tick(dt, grid, particles, state = null) {
     if (this.dead || this.reachedCore) return;
 
-    this.spinAngle += dt * (this.type === 'boss' ? 0.9 : 1.75);
-    if (this.hitFlash > 0) {
-      this.hitFlash = Math.max(0, this.hitFlash - dt * 4.5);
+    const isFrozen = this.freezeTimer > 0;
+    if (!isFrozen) {
+      this.spinAngle += dt * (this.type === 'boss' ? 0.9 : 1.75);
     }
-    if (this.phaseFlash > 0) {
-      this.phaseFlash = Math.max(0, this.phaseFlash - dt * 3.0);
-    }
+    if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 4.5);
+    if (this.phaseFlash > 0) this.phaseFlash = Math.max(0, this.phaseFlash - dt * 3.0);
 
     if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
+    if (this.cryoSlowTimer > 0) {
+      this.cryoSlowTimer = Math.max(0, this.cryoSlowTimer - dt);
+      if (this.cryoSlowTimer === 0) this.cryoSlowAmount = 0;
+    }
+    if (this.freezeTimer > 0) this.freezeTimer = Math.max(0, this.freezeTimer - dt);
+    if (this.freezeCooldown > 0) this.freezeCooldown = Math.max(0, this.freezeCooldown - dt);
     if (this.vulnTimer > 0) this.vulnTimer = Math.max(0, this.vulnTimer - dt);
+    if (this.ionVulnTimer > 0) this.ionVulnTimer = Math.max(0, this.ionVulnTimer - dt);
 
     if (this.burnTimer > 0) {
       this.burnTimer = Math.max(0, this.burnTimer - dt);
-      const burnDmg = this.burnDps * dt * (this.vulnTimer > 0 ? 1 + CHROMATIC_EFFECTS.magenta.vulnBonus : 1);
+      const vulnMult = (this.vulnTimer > 0 ? 1 + CHROMATIC_EFFECTS.magenta.vulnBonus : 1) *
+        (this.ionVulnTimer > 0 ? 1.25 : 1);
+      const burnDmg = this.burnDps * dt * vulnMult;
       this.hp -= burnDmg;
       this.damagePopupAccum += burnDmg;
-      if (Math.random() < dt * 11) {
+      if (Math.random() < dt * 7) {
         particles.spawnSpark(this.x, this.y, '#FFB800', 0.65);
       }
       if (this.hp <= 0) {
@@ -162,8 +227,8 @@ export class Enemy {
       }
     }
 
-    // Wraith periodic short phase blink (blocked while slowed by Cyan)
-    if (this.type === 'wraith' && this.slowTimer <= 0) {
+    // Wraith periodic short phase blink (blocked while slowed/frozen)
+    if (this.type === 'wraith' && this.slowTimer <= 0 && this.cryoSlowTimer <= 0 && !isFrozen) {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
         this.phaseTimer = 4.6;
@@ -184,7 +249,7 @@ export class Enemy {
 
     // Batched floating damage numbers
     this.damagePopupTimer += dt;
-    if (this.damagePopupTimer >= 0.32 && this.damagePopupAccum >= 1) {
+    if (this.damagePopupTimer >= 0.34 && this.damagePopupAccum >= 1) {
       const val = Math.round(this.damagePopupAccum);
       particles.spawnFloatingText(
         this.x + (Math.random() - 0.5) * 12,
@@ -196,8 +261,17 @@ export class Enemy {
       this.damagePopupTimer = 0;
     }
 
-    const cryoBonus = state && getPerkCount(state, 'cryo_dispersion') > 0 ? 0.15 : 0;
-    let slowMult = this.slowTimer > 0 ? Math.max(0.32, 1 - (CHROMATIC_EFFECTS.cyan.slowFactor + cryoBonus)) : 1;
+    if (isFrozen) {
+      this.updatePosition(grid);
+      return;
+    }
+
+    const cryoPerkBonus = state && getPerkCount(state, 'cryo_dispersion') > 0 ? 0.15 : 0;
+    const beamSlow = this.slowTimer > 0 ? CHROMATIC_EFFECTS.cyan.slowFactor + cryoPerkBonus : 0;
+    const turretSlow = this.cryoSlowTimer > 0 ? this.cryoSlowAmount : 0;
+    const effectiveSlow = Math.min(0.75, Math.max(beamSlow, turretSlow));
+
+    let slowMult = 1 - effectiveSlow;
     if (state && state.overdriveTimer > 0) {
       slowMult *= 1 - OVERDRIVE_CONFIG.slowFactor;
     }
@@ -206,9 +280,8 @@ export class Enemy {
     this.distance += speedPx * dt;
     this.updatePosition(grid);
 
-    // Sample motion trail
     this._trailAccum += dt;
-    if (this._trailAccum >= 0.045) {
+    if (this._trailAccum >= 0.05) {
       this._trailAccum = 0;
       this.trail.unshift({ x: this.x, y: this.y });
       if (this.trail.length > 7) this.trail.pop();

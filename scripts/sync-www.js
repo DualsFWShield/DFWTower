@@ -31,7 +31,11 @@ function copyDir(src, dest, excludedFiles = new Set()) {
 }
 
 if (fs.existsSync(WWW_DIR)) {
-  fs.rmSync(WWW_DIR, { recursive: true, force: true });
+  try {
+    fs.rmSync(WWW_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
+  } catch {
+    // Fallback on Windows/OneDrive transient folder lock: overwrite files in place
+  }
 }
 fs.mkdirSync(WWW_DIR, { recursive: true });
 

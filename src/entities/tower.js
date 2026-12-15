@@ -28,10 +28,27 @@ export class Tower {
     this.hasAmplifiedHit = false;
     this.avgHitMultiplier = 1;
     this.lastDischargeTime = -99;
+
+    // Auto-targeting Laser Turret runtime state
+    this.overcharged = false; // Boosted when intersected by an optical beam
+    this.cooldown = 0;
+    this.targetId = null;
+    this.secondaryTargetId = null;
+    this.aimAngle = 0;
+    this.rampTime = 0;
+    this.beamEndX = null;
+    this.beamEndY = null;
+    this.secBeamEndX = null;
+    this.secBeamEndY = null;
+    this.firingFlash = 0;
   }
 
   get def() {
     return TOWER_TYPES[this.type];
+  }
+
+  get isTurret() {
+    return this.def.category === 'turret';
   }
 
   getStats() {

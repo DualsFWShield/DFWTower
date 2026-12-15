@@ -1,4 +1,4 @@
-import { BEAM_COLORS } from '../core/config.js';
+import { BEAM_COLORS, TOWER_TYPES } from '../core/config.js';
 import { getWavePreview } from '../engine/waves.js';
 
 const AMBIENT_MOTES = Array.from({ length: 34 }, (_, i) => ({
@@ -388,17 +388,53 @@ export function renderMap(ctx, grid, state, theme) {
       ctx.moveTo(x + cs - 2, y + cs - b); ctx.lineTo(x + cs - 2, y + cs - 2); ctx.lineTo(x + cs - b, y + cs - 2);
       ctx.moveTo(x + b, y + cs - 2); ctx.lineTo(x + 2, y + cs - 2); ctx.lineTo(x + 2, y + cs - b);
       ctx.stroke();
+
+      // Preview range ring for turrets & resonators
+      const def = TOWER_TYPES[state.buildType];
+      if (def && (def.category === 'turret' || state.buildType === 'resonator')) {
+        const lvl0 = def.levels[0];
+        const rangeTiles = lvl0.rangeTiles || lvl0.radiusTiles;
+        if (rangeTiles) {
+          const cx = x + cs * 0.5;
+          const cy = y + cs * 0.5;
+          ctx.strokeStyle = valid ? 'rgba(0, 240, 255, 0.35)' : 'rgba(255, 69, 91, 0.25)';
+          ctx.fillStyle = valid ? 'rgba(0, 240, 255, 0.04)' : 'rgba(255, 69, 91, 0.03)';
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(cx, cy, rangeTiles * cs, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
       ctx.restore();
     }
   }
 
-  // 6. Selected tower tactical ring
+  // 6. Selected tower tactical ring + turret/resonator range ring
   if (state.selectedTowerId !== null) {
     const sel = state.towers.find((tw) => tw.id === state.selectedTowerId);
     if (sel) {
       const pos = grid.cellToWorld(sel.col, sel.row);
       const r = cs * 0.7;
       ctx.save();
+
+      if (sel.isTurret || sel.type === 'resonator') {
+        const stats = sel.getStats();
+        const rangeTiles = stats.rangeTiles || stats.radiusTiles;
+        if (rangeTiles) {
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
+          ctx.fillStyle = 'rgba(0, 240, 255, 0.035)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, rangeTiles * cs, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
       ctx.strokeStyle = 'rgba(0, 240, 255, 0.82)';
       ctx.lineWidth = 1.6;
       ctx.setLineDash([4, 4]);

@@ -1,6 +1,7 @@
-const MAX_PARTICLES = 1200;
-const MAX_TEXTS = 160;
-const MAX_SHOCKWAVES = 24;
+const MAX_PARTICLES = 480;
+const MAX_TEXTS = 96;
+const MAX_SHOCKWAVES = 20;
+const MAX_BOLTS = 48;
 
 export class ParticleSystem {
   constructor() {
@@ -14,7 +15,6 @@ export class ParticleSystem {
       maxLife: 1,
       size: 2,
       color: '#FFFFFF',
-      drag: 0.94,
     }));
     this.pCursor = 0;
     this.activeCount = 0;
@@ -42,23 +42,34 @@ export class ParticleSystem {
       color: '#00F0FF',
     }));
     this.sCursor = 0;
+
+    // Short-lived laser bolts / jagged Tesla ion arcs
+    this.bolts = Array.from({ length: MAX_BOLTS }, () => ({
+      active: false,
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0,
+      life: 0,
+      maxLife: 0.12,
+      color: '#00F0FF',
+      width: 2.5,
+      jagged: false,
+      seed: 0,
+    }));
+    this.bCursor = 0;
   }
 
   clear() {
     for (let i = 0; i < MAX_PARTICLES; i++) this.particles[i].active = false;
     for (let i = 0; i < MAX_TEXTS; i++) this.texts[i].active = false;
     for (let i = 0; i < MAX_SHOCKWAVES; i++) this.shockwaves[i].active = false;
+    for (let i = 0; i < MAX_BOLTS; i++) this.bolts[i].active = false;
     this.activeCount = 0;
   }
 
+  // O(1) ring-buffer allocation — never scans the pool
   _allocParticle() {
-    for (let n = 0; n < MAX_PARTICLES; n++) {
-      const idx = (this.pCursor + n) % MAX_PARTICLES;
-      if (!this.particles[idx].active) {
-        this.pCursor = (idx + 1) % MAX_PARTICLES;
-        return this.particles[idx];
-      }
-    }
     const p = this.particles[this.pCursor];
     this.pCursor = (this.pCursor + 1) % MAX_PARTICLES;
     return p;
@@ -73,28 +84,27 @@ export class ParticleSystem {
     p.y = y;
     p.vx = Math.cos(angle) * speed;
     p.vy = Math.sin(angle) * speed;
-    p.maxLife = 0.22 + Math.random() * 0.24;
+    p.maxLife = 0.2 + Math.random() * 0.22;
     p.life = p.maxLife;
-    p.size = 1.4 + Math.random() * 1.8 * intensity;
+    p.size = 1.4 + Math.random() * 1.7 * intensity;
     p.color = color;
-    p.drag = 0.91;
   }
 
-  spawnBurst(x, y, color = '#FFFFFF', count = 16, speedScale = 1) {
-    for (let i = 0; i < count; i++) {
+  spawnBurst(x, y, color = '#FFFFFF', count = 12, speedScale = 1) {
+    const n = Math.min(count, 28);
+    for (let i = 0; i < n; i++) {
       const p = this._allocParticle();
-      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
-      const speed = (50 + Math.random() * 155) * speedScale;
+      const angle = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const speed = (50 + Math.random() * 145) * speedScale;
       p.active = true;
       p.x = x;
       p.y = y;
       p.vx = Math.cos(angle) * speed;
       p.vy = Math.sin(angle) * speed;
-      p.maxLife = 0.35 + Math.random() * 0.38;
+      p.maxLife = 0.3 + Math.random() * 0.32;
       p.life = p.maxLife;
-      p.size = 1.8 + Math.random() * 2.4;
+      p.size = 1.7 + Math.random() * 2.2;
       p.color = color;
-      p.drag = 0.92;
     }
   }
 
@@ -105,15 +115,8 @@ export class ParticleSystem {
     else if (colorKey === 'amber') color = '#FFB800';
     else if (colorKey === 'white') color = '#FFFFFF';
 
-    let slot = this.texts[this.tCursor];
-    for (let n = 0; n < MAX_TEXTS; n++) {
-      const idx = (this.tCursor + n) % MAX_TEXTS;
-      if (!this.texts[idx].active) {
-        slot = this.texts[idx];
-        this.tCursor = (idx + 1) % MAX_TEXTS;
-        break;
-      }
-    }
+    const slot = this.texts[this.tCursor];
+    this.tCursor = (this.tCursor + 1) % MAX_TEXTS;
 
     slot.active = true;
     slot.x = x;
@@ -126,15 +129,8 @@ export class ParticleSystem {
   }
 
   spawnShockwave(x, y, maxRadius, color = '#00F0FF') {
-    let slot = this.shockwaves[this.sCursor];
-    for (let n = 0; n < MAX_SHOCKWAVES; n++) {
-      const idx = (this.sCursor + n) % MAX_SHOCKWAVES;
-      if (!this.shockwaves[idx].active) {
-        slot = this.shockwaves[idx];
-        this.sCursor = (idx + 1) % MAX_SHOCKWAVES;
-        break;
-      }
-    }
+    const slot = this.shockwaves[this.sCursor];
+    this.sCursor = (this.sCursor + 1) % MAX_SHOCKWAVES;
 
     slot.active = true;
     slot.x = x;
@@ -144,6 +140,23 @@ export class ParticleSystem {
     slot.maxLife = 0.42;
     slot.life = slot.maxLife;
     slot.color = color;
+  }
+
+  spawnBolt(x1, y1, x2, y2, color = '#60A5FA', width = 2.6, jagged = false, duration = 0.13) {
+    const slot = this.bolts[this.bCursor];
+    this.bCursor = (this.bCursor + 1) % MAX_BOLTS;
+
+    slot.active = true;
+    slot.x1 = x1;
+    slot.y1 = y1;
+    slot.x2 = x2;
+    slot.y2 = y2;
+    slot.maxLife = duration;
+    slot.life = duration;
+    slot.color = color;
+    slot.width = width;
+    slot.jagged = jagged;
+    slot.seed = Math.random() * 100;
   }
 
   update(dt) {
@@ -188,6 +201,15 @@ export class ParticleSystem {
       const prog = 1 - s.life / s.maxLife;
       const eased = 1 - (1 - prog) * (1 - prog);
       s.radius = s.maxRadius * eased;
+    }
+
+    for (let i = 0; i < MAX_BOLTS; i++) {
+      const b = this.bolts[i];
+      if (!b.active) continue;
+      b.life -= dt;
+      if (b.life <= 0) {
+        b.active = false;
+      }
     }
   }
 }

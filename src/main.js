@@ -6,7 +6,15 @@ import {
   TOWER_TYPES,
 } from './core/config.js';
 import { Grid } from './core/grid.js';
-import { createInitialState, resetState } from './core/state.js';
+import {
+  applySavedRunToState,
+  clearSavedRun,
+  createInitialState,
+  loadSavedRun,
+  resetState,
+  saveRunState,
+  saveSettings,
+} from './core/state.js';
 import { Tower, normalizeAngle } from './entities/tower.js';
 import { ParticleSystem } from './entities/particles.js';
 import { GameLoop } from './engine/gameLoop.js';
@@ -23,11 +31,21 @@ const grid = new Grid(state.mapId);
 const particles = new ParticleSystem();
 const waveManager = new WaveManager();
 const synth = new SynthAudio();
+synth.setMuted(state.muted);
+synth.setHapticsEnabled(state.hapticsEnabled);
+
 const renderer = new CanvasRenderer(canvas, grid);
 
 let loop = null;
 let hud = null;
 let inspector = null;
+
+function showToast(text, duration = 3.5, showReset = false) {
+  state.toastText = text;
+  state.toastTimer = duration;
+  state.toastShowReset = showReset;
+  state.hudDirty = true;
+}
 
 function updateGhostPreview() {
   const previewCell = state.pendingTouchCell || state.hoverCell;
@@ -72,7 +90,7 @@ function placeTowerAt(col, row) {
   if (state.flux < def.cost) {
     synth.playError();
     const pos = grid.cellToWorld(col, row);
-    particles.spawnFloatingText(pos.x, pos.y - 8, 'LOW FLUX', '#FF455B');
+    particles.spawnFloatingText(pos.x, pos.y - 8, 'FLUX INSUFFISANT', '#FF455B');
     return false;
   }
 
@@ -91,20 +109,37 @@ function placeTowerAt(col, row) {
   const pos = grid.cellToWorld(col, row);
   particles.spawnBurst(pos.x, pos.y, '#00F0FF', 12, 0.8);
   synth.playPlace();
+  saveRunState(state);
   refreshOpticsAndUI();
   return true;
 }
 
+function selectDockTab(tab) {
+  synth.unlock();
+  if (tab !== 'optics' && tab !== 'turret') return;
+  state.dockTab = tab;
+  if (state.buildType && TOWER_TYPES[state.buildType].category !== tab) {
+    state.buildType = tab === 'optics' ? 'emitter' : 'pulse';
+    state.placementAngle = TOWER_TYPES[state.buildType].defaultAngle;
+    state.pendingTouchCell = null;
+    updateGhostPreview();
+  }
+  synth.playClick();
+  hud.sync(state, particles, grid);
+}
+
 function selectBuildType(type) {
   synth.unlock();
-  if (!TOWER_TYPES[type]) return;
+  const def = TOWER_TYPES[type];
+  if (!def) return;
+  state.dockTab = def.category;
   if (state.buildType === type) {
     state.buildType = null;
     state.pendingTouchCell = null;
     state.ghostBeams = [];
   } else {
     state.buildType = type;
-    state.placementAngle = TOWER_TYPES[type].defaultAngle;
+    state.placementAngle = def.defaultAngle;
     state.selectedTowerId = null;
     updateGhostPreview();
   }
@@ -120,6 +155,7 @@ function rotateCurrent(dir = 1) {
     const tw = state.towers.find((t) => t.id === state.selectedTowerId);
     if (tw && tw.rotate(dir)) {
       synth.playRotate();
+      saveRunState(state);
       refreshOpticsAndUI();
       return true;
     }
@@ -148,6 +184,7 @@ function upgradeSelected() {
   synth.playUpgrade();
   const pos = grid.cellToWorld(tw.col, tw.row);
   particles.spawnBurst(pos.x, pos.y, '#FFB800', 14, 0.9);
+  saveRunState(state);
   refreshOpticsAndUI();
 }
 
@@ -165,6 +202,7 @@ function sellSelected() {
   state.towers.splice(idx, 1);
   state.selectedTowerId = null;
   synth.playSell();
+  saveRunState(state);
   refreshOpticsAndUI();
 }
 
@@ -176,6 +214,7 @@ function startWave() {
   if (waveManager.startNextWave(state, grid)) {
     state.pendingTouchCell = null;
     synth.playWaveStart();
+    saveRunState(state);
     state.hudDirty = true;
     hud.sync(state, particles, grid);
   }
@@ -191,9 +230,10 @@ function activateOverdrive() {
   state.overdriveTimer = OVERDRIVE_CONFIG.duration;
   const corePos = grid.cellToWorld(grid.mapDef.coreCol, grid.mapDef.coreRow);
   particles.spawnShockwave(corePos.x, corePos.y, grid.cellSize * 9, '#00F0FF');
-  particles.spawnBurst(corePos.x, corePos.y, '#FFB800', 28, 1.4);
+  particles.spawnBurst(corePos.x, corePos.y, '#FFB800', 24, 1.35);
   renderer.addShake(4.5);
   synth.playOverdrive();
+  showToast('PRISM OVERDRIVE ACTIF • +80% DÉGÂTS', 3.0);
   refreshOpticsAndUI();
 }
 
@@ -207,6 +247,7 @@ function selectPerk(perkId) {
   state.pendingPerkChoices = null;
   state.phase = 'ready';
   synth.playUpgrade();
+  saveRunState(state);
   refreshOpticsAndUI();
 }
 
@@ -230,6 +271,7 @@ function togglePause() {
 function toggleMute() {
   state.muted = !state.muted;
   synth.setMuted(state.muted);
+  saveSettings(state);
   if (!state.muted) {
     synth.unlock();
     synth.playClick();
@@ -238,10 +280,19 @@ function toggleMute() {
   hud.sync(state, particles, grid);
 }
 
+function toggleHaptics() {
+  state.hapticsEnabled = !state.hapticsEnabled;
+  synth.setHapticsEnabled(state.hapticsEnabled);
+  saveSettings(state);
+  if (state.hapticsEnabled) synth.triggerHaptic('click');
+  hud.sync(state, particles, grid);
+}
+
 function cycleTheme() {
   synth.unlock();
   const idx = THEME_ORDER.indexOf(state.theme);
   state.theme = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+  saveSettings(state);
   synth.playClick();
   state.hudDirty = true;
   hud.sync(state, particles, grid);
@@ -254,9 +305,17 @@ function toggleLabMenu(force) {
   hud.sync(state, particles, grid);
 }
 
+function toggleCodex(force) {
+  synth.unlock();
+  state.codexOpen = typeof force === 'boolean' ? force : !state.codexOpen;
+  synth.playClick();
+  hud.sync(state, particles, grid);
+}
+
 function toggleAutoWave() {
   synth.unlock();
   state.autoWave = !state.autoWave;
+  saveSettings(state);
   synth.playClick();
   hud.sync(state, particles, grid);
 }
@@ -277,12 +336,14 @@ function continueEndless() {
   state.endless = true;
   state.phase = 'ready';
   synth.playWaveStart();
+  saveRunState(state);
   state.hudDirty = true;
   hud.sync(state, particles, grid);
 }
 
 function restartGame(nextMapId = state.mapId, nextDiffId = state.difficultyId) {
   synth.unlock();
+  clearSavedRun();
   resetState(state, nextMapId, nextDiffId);
   grid.setMap(state.mapId);
   waveManager.reset();
@@ -299,17 +360,42 @@ hud = new HUDController({
   onSetSpeed: setSpeed,
   onTogglePause: togglePause,
   onActivateOverdrive: activateOverdrive,
+  onToggleCodex: toggleCodex,
+  onSelectCodexTab: (tab) => {
+    state.codexTab = tab;
+    synth.playClick();
+    hud.sync(state, particles, grid);
+  },
   onRecenterCamera: () => {
     synth.unlock();
     grid.fitCamera();
     synth.playClick();
   },
+  onZoomStep: (factor) => {
+    synth.unlock();
+    grid.zoomAt(grid.viewWidth * 0.5, grid.viewHeight * 0.5, factor);
+    synth.playClick();
+  },
   onToggleMute: toggleMute,
+  onToggleHaptics: toggleHaptics,
   onCycleTheme: cycleTheme,
   onToggleLabMenu: toggleLabMenu,
   onToggleAutoWave: toggleAutoWave,
+  onManualSave: () => {
+    synth.unlock();
+    if (saveRunState(state)) {
+      synth.playUpgrade();
+      showToast('Partie sauvegardée • Reprenez à tout moment', 2.8);
+    } else {
+      synth.playError();
+      showToast('Posez une tour ou lancez une vague avant de sauvegarder', 2.8);
+    }
+    state.labMenuOpen = false;
+    hud.sync(state, particles, grid);
+  },
   onSelectMap: selectMap,
   onSelectDifficulty: selectDifficulty,
+  onSelectDockTab: selectDockTab,
   onRotatePending: () => rotateCurrent(1),
   onConfirmTouchBuild: () => {
     if (state.pendingTouchCell) {
@@ -351,7 +437,7 @@ loop = new GameLoop({
 
 // Unified Pointer + Touch Pan / Pinch / Tap / Click handling
 const activePointers = new Map();
-let gesture = {
+const gesture = {
   panning: false,
   moved: false,
   startX: 0,
@@ -396,7 +482,6 @@ function handlePrimaryTap(x, y, pointerType) {
 
   if (state.buildType) {
     if (pointerType === 'touch' || pointerType === 'pen') {
-      // Touch workflow: 1st tap previews ghost raycasting + confirm bar; 2nd tap on same tile builds
       if (
         state.pendingTouchCell &&
         state.pendingTouchCell.col === cell.col &&
@@ -486,7 +571,6 @@ canvas.addEventListener('pointermove', (ev) => {
     return;
   }
 
-  // Desktop hover ghost raycasting
   if (ev.pointerType === 'mouse') {
     const cell = grid.screenToCell(pt.x, pt.y);
     const prev = state.hoverCell;
@@ -545,6 +629,7 @@ canvas.addEventListener('contextmenu', (ev) => {
       state.selectedTowerId = existing.id;
       if (existing.rotate(1)) {
         synth.playRotate();
+        saveRunState(state);
         refreshOpticsAndUI();
         return;
       }
@@ -559,16 +644,16 @@ canvas.addEventListener('contextmenu', (ev) => {
   }
 });
 
-// Keyboard shortcuts
+// Keyboard shortcuts (1-6 optics, 7-0 turrets)
 window.addEventListener('keydown', (ev) => {
   if (ev.target && ['INPUT', 'TEXTAREA'].includes(ev.target.tagName)) return;
 
   const key = ev.key.toLowerCase();
-  if (key >= '1' && key <= '6') {
+  if (key >= '1' && key <= '9') {
     const idx = Number.parseInt(key, 10) - 1;
-    if (TOWER_ORDER[idx]) {
-      selectBuildType(TOWER_ORDER[idx]);
-    }
+    if (TOWER_ORDER[idx]) selectBuildType(TOWER_ORDER[idx]);
+  } else if (key === '0') {
+    if (TOWER_ORDER[9]) selectBuildType(TOWER_ORDER[9]);
   } else if (key === 'r') {
     rotateCurrent(ev.shiftKey ? -1 : 1);
   } else if (key === 'u') {
@@ -580,6 +665,8 @@ window.addEventListener('keydown', (ev) => {
   } else if (key === 'f') {
     grid.fitCamera();
     synth.playClick();
+  } else if (key === '?' || key === 'h') {
+    toggleCodex();
   } else if (ev.code === 'Space') {
     ev.preventDefault();
     togglePause();
@@ -588,7 +675,9 @@ window.addEventListener('keydown', (ev) => {
   } else if (key === 'm') {
     toggleMute();
   } else if (key === 'escape') {
-    if (state.labMenuOpen) {
+    if (state.codexOpen) {
+      state.codexOpen = false;
+    } else if (state.labMenuOpen) {
       state.labMenuOpen = false;
     } else if (state.pendingTouchCell) {
       state.pendingTouchCell = null;
@@ -604,6 +693,15 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
+// Auto-save when backgrounded or leaving page
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    saveRunState(state);
+  }
+});
+window.addEventListener('pagehide', () => saveRunState(state));
+window.addEventListener('beforeunload', () => saveRunState(state));
+
 function handleResize() {
   renderer.resize();
   for (let i = 0; i < state.enemies.length; i++) {
@@ -614,14 +712,23 @@ function handleResize() {
 
 window.addEventListener('resize', handleResize);
 
-// Register Service Worker for offline PWA support
 if ('serviceWorker' in navigator && /^https?:/.test(window.location.protocol)) {
-  const isCapacitorNative = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const isCapacitorNative = Boolean(
+    window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()
+  );
   if (!isCapacitorNative) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
+}
+
+// Restore saved session if present
+const savedRun = loadSavedRun();
+if (savedRun && applySavedRunToState(state, savedRun)) {
+  grid.setMap(state.mapId);
+  const wDisp = Math.max(1, state.wave + 1);
+  showToast(`Session reprise • Prêt pour Vague ${String(wDisp).padStart(2, '0')}`, 5.5, true);
 }
 
 handleResize();

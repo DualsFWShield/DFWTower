@@ -1,13 +1,19 @@
-// Pentatonic frequencies in Hz (C5, D5, E5, G5, A5, C6, D6, E6)
 const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
 export class SynthAudio {
   constructor() {
     this.ctx = null;
     this.master = null;
+    this.compressor = null;
     this.muted = false;
+    this.hapticsEnabled = true;
+
     this._lastChimeAt = 0;
     this._lastKillAt = 0;
+    this._lastPulseAt = 0;
+    this._lastTeslaAt = 0;
+    this._lastSolarAt = 0;
+    this._lastHapticAt = 0;
   }
 
   _ensureContext() {
@@ -17,9 +23,17 @@ export class SynthAudio {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return false;
         this.ctx = new AudioCtx();
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
+        this.compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+        this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+        this.compressor.attack.setValueAtTime(0.005, this.ctx.currentTime);
+        this.compressor.release.setValueAtTime(0.14, this.ctx.currentTime);
+
         this.master = this.ctx.createGain();
         this.master.gain.value = 0.28;
-        this.master.connect(this.ctx.destination);
+        this.master.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
@@ -41,19 +55,45 @@ export class SynthAudio {
     }
   }
 
-  triggerHaptic(style = 'tick') {
+  setHapticsEnabled(enabled) {
+    this.hapticsEnabled = Boolean(enabled);
+  }
+
+  triggerHaptic(style = 'tick', throttleMs = 0) {
+    if (!this.hapticsEnabled) return;
+    const now = performance.now();
+    if (throttleMs > 0 && now - this._lastHapticAt < throttleMs) return;
+    this._lastHapticAt = now;
+
     try {
       const capLauncher = window.Capacitor?.Plugins?.DFWSLauncher;
       if (capLauncher && typeof capLauncher.haptic === 'function') {
-        capLauncher.haptic({ style }).catch(() => {});
+        const patternMap = {
+          success: [14, 24, 20],
+          warning: [26, 30, 32],
+          error: [18, 18, 18],
+        };
+        const payload = patternMap[style]
+          ? { style, pattern: patternMap[style] }
+          : { style };
+        capLauncher.haptic(payload).catch(() => {});
         return;
       }
+
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        const ms = style === 'heavy_click' || style === 'warning' ? 28 : style === 'click' ? 14 : 8;
-        navigator.vibrate(ms);
+        const fallbackMap = {
+          tick: 8,
+          click: 14,
+          double_click: [10, 20, 12],
+          heavy_click: 28,
+          success: [14, 24, 20],
+          warning: [26, 30, 32],
+          error: [16, 18, 16],
+        };
+        navigator.vibrate(fallbackMap[style] || 10);
       }
     } catch {
-      // Ignore haptics errors on unsupported devices
+      // Ignore unsupported devices
     }
   }
 
@@ -99,22 +139,55 @@ export class SynthAudio {
     this._tone({ freq: 523.25, type: 'triangle', duration: 0.1, gain: 0.13 });
     this._tone({ freq: 659.25, type: 'triangle', duration: 0.11, gain: 0.13, delay: 0.06 });
     this._tone({ freq: 1046.5, type: 'sine', duration: 0.18, gain: 0.14, delay: 0.12 });
-    this.triggerHaptic('click');
+    this.triggerHaptic('success');
   }
 
   playSell() {
     this._tone({ freq: 640, endFreq: 320, type: 'triangle', duration: 0.11, gain: 0.13 });
-    this.triggerHaptic('tick');
+    this.triggerHaptic('double_click');
   }
 
   playPrismChime() {
     const nowMs = performance.now();
-    if (nowMs - this._lastChimeAt < 110) return;
+    if (nowMs - this._lastChimeAt < 120) return;
     this._lastChimeAt = nowMs;
 
     const baseIdx = Math.floor(Math.random() * 4);
     this._tone({ freq: PENTATONIC[baseIdx], type: 'sine', duration: 0.24, gain: 0.09 });
     this._tone({ freq: PENTATONIC[baseIdx + 2], type: 'sine', duration: 0.28, gain: 0.075, delay: 0.03 });
+  }
+
+  playPulseShot(isCrit = false) {
+    const nowMs = performance.now();
+    if (!isCrit && nowMs - this._lastPulseAt < 90) return;
+    this._lastPulseAt = nowMs;
+    this._tone({
+      freq: isCrit ? 1480 : 1080,
+      endFreq: isCrit ? 480 : 380,
+      type: 'triangle',
+      duration: isCrit ? 0.08 : 0.055,
+      gain: isCrit ? 0.11 : 0.075,
+    });
+  }
+
+  playCryoFreeze() {
+    this._tone({ freq: 1560, endFreq: 2150, type: 'sine', duration: 0.14, gain: 0.09 });
+    this._tone({ freq: 1046.5, type: 'triangle', duration: 0.12, gain: 0.06, delay: 0.03 });
+  }
+
+  playTeslaZap() {
+    const nowMs = performance.now();
+    if (nowMs - this._lastTeslaAt < 110) return;
+    this._lastTeslaAt = nowMs;
+    this._tone({ freq: 860, endFreq: 240, type: 'sawtooth', duration: 0.075, gain: 0.075 });
+    this._tone({ freq: 1420, endFreq: 680, type: 'square', duration: 0.05, gain: 0.04, delay: 0.015 });
+  }
+
+  playSolarLock() {
+    const nowMs = performance.now();
+    if (nowMs - this._lastSolarAt < 260) return;
+    this._lastSolarAt = nowMs;
+    this._tone({ freq: 240, endFreq: 290, type: 'sine', duration: 0.14, gain: 0.04 });
   }
 
   playKill(isBoss = false) {
@@ -123,7 +196,7 @@ export class SynthAudio {
     this._lastKillAt = nowMs;
 
     if (isBoss) {
-      this._tone({ freq: 140, endFreq: 42, type: 'sawtooth', duration: 0.45, gain: 0.26 });
+      this._tone({ freq: 140, endFreq: 42, type: 'sawtooth', duration: 0.45, gain: 0.24 });
       this._tone({ freq: 523.25, type: 'sine', duration: 0.35, gain: 0.12, delay: 0.05 });
       this._tone({ freq: 783.99, type: 'sine', duration: 0.4, gain: 0.12, delay: 0.12 });
     } else {
@@ -133,15 +206,16 @@ export class SynthAudio {
   }
 
   playResonatorPulse() {
-    this._tone({ freq: 155, endFreq: 48, type: 'sine', duration: 0.32, gain: 0.28 });
+    this._tone({ freq: 155, endFreq: 48, type: 'sine', duration: 0.32, gain: 0.26 });
     this._tone({ freq: 310, endFreq: 96, type: 'triangle', duration: 0.24, gain: 0.12 });
+    this.triggerHaptic('click', 140);
   }
 
   playOverdrive() {
-    this._tone({ freq: 220, endFreq: 880, type: 'sawtooth', duration: 0.32, gain: 0.18 });
-    this._tone({ freq: 523.25, type: 'sine', duration: 0.42, gain: 0.16, delay: 0.04 });
-    this._tone({ freq: 783.99, type: 'sine', duration: 0.48, gain: 0.16, delay: 0.1 });
-    this._tone({ freq: 1046.5, type: 'sine', duration: 0.55, gain: 0.16, delay: 0.16 });
+    this._tone({ freq: 220, endFreq: 880, type: 'sawtooth', duration: 0.32, gain: 0.17 });
+    this._tone({ freq: 523.25, type: 'sine', duration: 0.42, gain: 0.15, delay: 0.04 });
+    this._tone({ freq: 783.99, type: 'sine', duration: 0.48, gain: 0.15, delay: 0.1 });
+    this._tone({ freq: 1046.5, type: 'sine', duration: 0.55, gain: 0.15, delay: 0.16 });
     this.triggerHaptic('heavy_click');
   }
 
@@ -149,10 +223,11 @@ export class SynthAudio {
     this._tone({ freq: 659.25, type: 'sine', duration: 0.18, gain: 0.13 });
     this._tone({ freq: 880.0, type: 'sine', duration: 0.22, gain: 0.14, delay: 0.07 });
     this._tone({ freq: 1318.51, type: 'sine', duration: 0.32, gain: 0.15, delay: 0.14 });
+    this.triggerHaptic('success');
   }
 
   playCoreHit() {
-    this._tone({ freq: 110, endFreq: 38, type: 'sawtooth', duration: 0.28, gain: 0.28 });
+    this._tone({ freq: 110, endFreq: 38, type: 'sawtooth', duration: 0.28, gain: 0.26 });
     this._tone({ freq: 185, endFreq: 70, type: 'square', duration: 0.16, gain: 0.12 });
   }
 
@@ -164,6 +239,7 @@ export class SynthAudio {
 
   playError() {
     this._tone({ freq: 180, endFreq: 130, type: 'sawtooth', duration: 0.09, gain: 0.1 });
+    this.triggerHaptic('error');
   }
 
   playVictory() {
@@ -171,5 +247,6 @@ export class SynthAudio {
     notes.forEach((f, idx) => {
       this._tone({ freq: f, type: 'sine', duration: 0.36, gain: 0.15, delay: idx * 0.09 });
     });
+    this.triggerHaptic('success');
   }
 }

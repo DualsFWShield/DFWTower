@@ -1,4 +1,14 @@
-import { BEAM_COLORS, GRID_COLS, GRID_ROWS, THEMES, TOWER_TYPES } from '../core/config.js';
+import {
+  BEAM_COLORS,
+  CODEX_EFFECTS,
+  CODEX_ENEMIES,
+  GRID_COLS,
+  GRID_ROWS,
+  OPTICS_ORDER,
+  THEMES,
+  TOWER_TYPES,
+  TURRET_ORDER,
+} from '../core/config.js';
 
 export class HUDController {
   constructor(callbacks) {
@@ -14,17 +24,27 @@ export class HUDController {
     this.elBossHpFill = document.getElementById('boss-hp-fill');
     this.elBossShield = document.getElementById('boss-shield-pill');
 
+    this.elToast = document.getElementById('toast-banner');
+    this.elToastText = document.getElementById('toast-text');
+    this.elToastReset = document.getElementById('btn-toast-reset');
+
     this.speedButtons = Array.from(document.querySelectorAll('[data-speed]'));
     this.elPauseBtn = document.getElementById('btn-pause');
     this.elOverdriveBtn = document.getElementById('btn-overdrive');
     this.elOverdriveFill = document.getElementById('overdrive-fill');
     this.elOverdriveLabel = document.getElementById('overdrive-label');
+    this.elCodexBtn = document.getElementById('btn-codex');
     this.elRecenterBtn = document.getElementById('btn-recenter');
     this.elMuteBtn = document.getElementById('btn-mute');
     this.elAudioOn = document.getElementById('icon-audio-on');
     this.elAudioOff = document.getElementById('icon-audio-off');
     this.elThemeBtn = document.getElementById('btn-theme');
     this.elThemeLabel = document.getElementById('theme-label');
+
+    // Mobile Camera Pill
+    this.elCamIn = document.getElementById('btn-cam-in');
+    this.elCamOut = document.getElementById('btn-cam-out');
+    this.elCamFit = document.getElementById('btn-cam-fit');
 
     // Lab Menu
     this.elLabBtn = document.getElementById('btn-lab-menu');
@@ -33,7 +53,10 @@ export class HUDController {
     this.elLabPause = document.getElementById('btn-lab-pause');
     this.elLabAuto = document.getElementById('btn-lab-auto');
     this.elLabMute = document.getElementById('btn-lab-mute');
+    this.elLabHaptics = document.getElementById('btn-lab-haptics');
     this.elLabTheme = document.getElementById('btn-lab-theme');
+    this.elLabSave = document.getElementById('btn-lab-save');
+    this.elLabCodex = document.getElementById('btn-lab-codex');
     this.elLabRestart = document.getElementById('btn-lab-restart');
     this.mapButtons = Array.from(document.querySelectorAll('[data-map]'));
     this.diffButtons = Array.from(document.querySelectorAll('[data-diff]'));
@@ -44,9 +67,23 @@ export class HUDController {
     this.elTouchBuild = document.getElementById('btn-touch-build');
     this.elTouchCancel = document.getElementById('btn-touch-cancel');
 
-    this.elTelemetry = document.getElementById('hud-telemetry-text');
-    this.elHint = document.getElementById('onboarding-hint');
+    // Build Info Strip & 2-Tab Dock
+    this.elBuildInfo = document.getElementById('build-info-bar');
+    this.elBuildName = document.getElementById('build-info-name');
+    this.elBuildRole = document.getElementById('build-info-role');
+    this.elBuildDesc = document.getElementById('build-info-desc');
+    this.elBuildTip = document.getElementById('build-info-tip');
+
+    this.dockTabButtons = Array.from(document.querySelectorAll('[data-dock-tab]'));
     this.dockButtons = Array.from(document.querySelectorAll('.dock-item[data-tower]'));
+    this.elTelemetry = document.getElementById('hud-telemetry-text');
+
+    // Codex Modal
+    this.elCodexModal = document.getElementById('codex-modal');
+    this.elCodexClose = document.getElementById('btn-codex-close');
+    this.codexTabButtons = Array.from(document.querySelectorAll('[data-codex-tab]'));
+    this.elCodexBody = document.getElementById('codex-body');
+    this._lastCodexTab = '';
 
     // Perk Modal
     this.elPerkModal = document.getElementById('perk-modal');
@@ -70,6 +107,7 @@ export class HUDController {
 
   _bindEvents() {
     this.elStartBtn.addEventListener('click', () => this.callbacks.onStartWave());
+    this.elToastReset.addEventListener('click', () => this.callbacks.onRestart());
 
     this.speedButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -80,45 +118,104 @@ export class HUDController {
 
     this.elPauseBtn.addEventListener('click', () => this.callbacks.onTogglePause());
     this.elOverdriveBtn.addEventListener('click', () => this.callbacks.onActivateOverdrive());
+    this.elCodexBtn.addEventListener('click', () => this.callbacks.onToggleCodex());
     this.elRecenterBtn.addEventListener('click', () => this.callbacks.onRecenterCamera());
     this.elMuteBtn.addEventListener('click', () => this.callbacks.onToggleMute());
     this.elThemeBtn.addEventListener('click', () => this.callbacks.onCycleTheme());
+
+    this.elCamIn.addEventListener('click', () => this.callbacks.onZoomStep(1.2));
+    this.elCamOut.addEventListener('click', () => this.callbacks.onZoomStep(0.83));
+    this.elCamFit.addEventListener('click', () => this.callbacks.onRecenterCamera());
 
     this.elLabBtn.addEventListener('click', () => this.callbacks.onToggleLabMenu());
     this.elLabClose.addEventListener('click', () => this.callbacks.onToggleLabMenu(false));
     this.elLabPause.addEventListener('click', () => this.callbacks.onTogglePause());
     this.elLabAuto.addEventListener('click', () => this.callbacks.onToggleAutoWave());
     this.elLabMute.addEventListener('click', () => this.callbacks.onToggleMute());
+    this.elLabHaptics.addEventListener('click', () => this.callbacks.onToggleHaptics());
     this.elLabTheme.addEventListener('click', () => this.callbacks.onCycleTheme());
+    this.elLabSave.addEventListener('click', () => this.callbacks.onManualSave());
+    this.elLabCodex.addEventListener('click', () => {
+      this.callbacks.onToggleLabMenu(false);
+      this.callbacks.onToggleCodex(true);
+    });
     this.elLabRestart.addEventListener('click', () => {
       this.callbacks.onToggleLabMenu(false);
       this.callbacks.onRestart();
     });
 
     this.mapButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.callbacks.onSelectMap(btn.dataset.map);
-      });
+      btn.addEventListener('click', () => this.callbacks.onSelectMap(btn.dataset.map));
     });
-
     this.diffButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.callbacks.onSelectDifficulty(btn.dataset.diff);
-      });
+      btn.addEventListener('click', () => this.callbacks.onSelectDifficulty(btn.dataset.diff));
     });
 
     this.elTouchRotate.addEventListener('click', () => this.callbacks.onRotatePending());
     this.elTouchBuild.addEventListener('click', () => this.callbacks.onConfirmTouchBuild());
     this.elTouchCancel.addEventListener('click', () => this.callbacks.onCancelTouchBuild());
 
+    this.dockTabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => this.callbacks.onSelectDockTab(btn.dataset.dockTab));
+    });
+
     this.dockButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.callbacks.onSelectBuildType(btn.dataset.tower);
-      });
+      btn.addEventListener('click', () => this.callbacks.onSelectBuildType(btn.dataset.tower));
+    });
+
+    this.elCodexClose.addEventListener('click', () => this.callbacks.onToggleCodex(false));
+    this.codexTabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => this.callbacks.onSelectCodexTab(btn.dataset.codexTab));
     });
 
     this.elBtnEndless.addEventListener('click', () => this.callbacks.onContinueEndless());
     this.elBtnRestart.addEventListener('click', () => this.callbacks.onRestart());
+  }
+
+  _renderCodex(tab) {
+    let html = '';
+    if (tab === 'optics' || tab === 'turret') {
+      const order = tab === 'optics' ? OPTICS_ORDER : TURRET_ORDER;
+      html = order
+        .map((key) => {
+          const def = TOWER_TYPES[key];
+          return `
+            <div class="codex-item">
+              <div class="codex-item-head">
+                <span>${def.name} <span class="dock-cost">${def.cost}⚡</span></span>
+                <span class="codex-item-tag">${def.role}</span>
+              </div>
+              <div class="codex-item-desc">${def.shortDesc}</div>
+              <div class="codex-item-sub"><strong>Usage :</strong> ${def.howToUse}</div>
+              <div class="codex-item-sub"><strong>Synergie :</strong> ${def.synergy}</div>
+            </div>
+          `;
+        })
+        .join('');
+    } else if (tab === 'effects') {
+      html = CODEX_EFFECTS.map(
+        (ef) => `
+          <div class="codex-item">
+            <div class="codex-item-head">
+              <span style="color:${ef.color}">${ef.name}</span>
+            </div>
+            <div class="codex-item-desc">${ef.desc}</div>
+          </div>
+        `
+      ).join('');
+    } else if (tab === 'enemies') {
+      html = CODEX_ENEMIES.map(
+        (en) => `
+          <div class="codex-item">
+            <div class="codex-item-head">
+              <span style="color:${en.color}">${en.name}</span>
+            </div>
+            <div class="codex-item-desc">${en.desc}</div>
+          </div>
+        `
+      ).join('');
+    }
+    this.elCodexBody.innerHTML = html;
   }
 
   sync(state, particles, grid) {
@@ -127,9 +224,8 @@ export class HUDController {
     }
     const themeDef = THEMES[state.theme] || THEMES.obsidian;
     this.elThemeLabel.textContent = themeDef.name;
-    this.elLabTheme.textContent = `THEME: ${themeDef.name}`;
+    this.elLabTheme.textContent = themeDef.name;
 
-    // Status pill
     const dispWave = Math.max(1, state.wave);
     const waveStr = String(dispWave).padStart(2, '0');
     const maxStr = state.endless ? '∞' : String(state.maxWaves).padStart(2, '0');
@@ -138,17 +234,16 @@ export class HUDController {
     this.elCore.textContent = `${Math.max(0, state.coreHp)} / ${state.maxCoreHp}`;
     this.elCore.classList.toggle('is-low', state.coreHp <= Math.ceil(state.maxCoreHp * 0.3));
 
-    // Start Wave CTA
     const isWaveActive = state.phase === 'wave';
     const isEnded = state.phase === 'victory' || state.phase === 'gameover' || state.phase === 'perk';
     this.elStartBtn.disabled = isWaveActive || isEnded;
     if (isWaveActive) {
-      this.elStartLabel.textContent = `WAVE ${waveStr} ACTIVE`;
+      this.elStartLabel.textContent = `VAGUE ${waveStr}`;
     } else if (state.wave === 0) {
       this.elStartLabel.textContent = 'START WAVE';
     } else {
       const nextWaveStr = String(state.wave + 1).padStart(2, '0');
-      this.elStartLabel.textContent = `WAVE ${nextWaveStr} (+15⚡)`;
+      this.elStartLabel.textContent = `VAGUE ${nextWaveStr} (+15⚡)`;
     }
 
     // Boss Bar
@@ -158,10 +253,19 @@ export class HUDController {
       const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
       this.elBossHpFill.style.width = `${pct.toFixed(1)}%`;
       const rc = boss.resistColor || 'cyan';
-      this.elBossShield.textContent = `SHIELD: ${rc.toUpperCase()}`;
+      this.elBossShield.textContent = `BOUCLIER: ${rc.toUpperCase()}`;
       this.elBossShield.style.color = BEAM_COLORS[rc]?.mid || '#FFFFFF';
     } else {
       this.elBossBar.classList.add('is-hidden');
+    }
+
+    // Toast Banner
+    if (state.toastTimer > 0 && state.toastText) {
+      this.elToast.classList.remove('is-hidden');
+      this.elToastText.textContent = state.toastText;
+      this.elToastReset.classList.toggle('is-hidden', !state.toastShowReset);
+    } else {
+      this.elToast.classList.add('is-hidden');
     }
 
     // Overdrive Button
@@ -178,24 +282,23 @@ export class HUDController {
       this.elOverdriveLabel.textContent = ready ? '⚡ OVERDRIVE' : `⚡ ${Math.round(state.overdrive)}%`;
     }
 
-    // Speed & Pause
     this.speedButtons.forEach((btn) => {
       const sp = Number.parseInt(btn.dataset.speed, 10);
       btn.classList.toggle('is-active', !state.paused && state.speed === sp);
     });
     this.elPauseBtn.classList.toggle('is-paused', state.paused);
     this.elPauseBtn.textContent = state.paused ? '▶' : '||';
-    this.elLabPause.textContent = state.paused ? 'RESUME' : 'PAUSE';
+    this.elLabPause.textContent = state.paused ? 'REPRENDRE' : 'PAUSE';
     this.elLabPause.classList.toggle('is-active', state.paused);
     this.elLabAuto.textContent = `AUTO: ${state.autoWave ? 'ON' : 'OFF'}`;
     this.elLabAuto.classList.toggle('is-active', state.autoWave);
 
-    // Mute
     this.elAudioOn.classList.toggle('is-hidden', state.muted);
     this.elAudioOff.classList.toggle('is-hidden', !state.muted);
     this.elLabMute.textContent = `AUDIO: ${state.muted ? 'OFF' : 'ON'}`;
+    this.elLabHaptics.textContent = `VIBR: ${state.hapticsEnabled ? 'ON' : 'OFF'}`;
+    this.elLabHaptics.classList.toggle('is-active', state.hapticsEnabled);
 
-    // Lab Menu Drawer
     this.elLabMenu.classList.toggle('is-hidden', !state.labMenuOpen);
     this.elLabBtn.classList.toggle('is-active', state.labMenuOpen);
     this.mapButtons.forEach((btn) => btn.classList.toggle('is-active', btn.dataset.map === state.mapId));
@@ -207,24 +310,50 @@ export class HUDController {
       const valid = grid.canPlace(state.pendingTouchCell.col, state.pendingTouchCell.row, state.towers);
       this.elTouchBar.classList.remove('is-hidden');
       this.elTouchRotate.style.display = def.rotatable ? '' : 'none';
-      this.elTouchBuild.textContent = `✓ BUILD • ${def.cost}`;
+      this.elTouchBuild.textContent = `✓ POSER • ${def.cost}`;
       this.elTouchBuild.disabled = !valid || state.flux < def.cost;
     } else {
       this.elTouchBar.classList.add('is-hidden');
     }
 
-    // Dock selection & affordability
+    // Live Build Info Strip
+    if (state.buildType && TOWER_TYPES[state.buildType] && state.selectedTowerId === null) {
+      const def = TOWER_TYPES[state.buildType];
+      this.elBuildInfo.classList.remove('is-hidden');
+      this.elBuildName.textContent = `${def.name} (${def.cost}⚡)`;
+      this.elBuildRole.textContent = def.role;
+      this.elBuildDesc.textContent = def.shortDesc;
+      this.elBuildTip.textContent = `Usage : ${def.howToUse}`;
+    } else {
+      this.elBuildInfo.classList.add('is-hidden');
+    }
+
+    // 2-Tab Dock filtering
+    this.dockTabButtons.forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.dockTab === state.dockTab);
+    });
     this.dockButtons.forEach((btn) => {
       const type = btn.dataset.tower;
+      const cat = btn.dataset.cat;
       const cost = TOWER_TYPES[type].cost;
+      btn.classList.toggle('is-hidden', cat !== state.dockTab);
       btn.classList.toggle('is-selected', state.buildType === type);
       btn.classList.toggle('is-unaffordable', state.flux < cost);
     });
 
-    if (state.wave > 0 || state.towers.length >= 2) {
-      state.showHint = false;
+    // Codex Modal
+    this.elCodexModal.classList.toggle('is-hidden', !state.codexOpen);
+    if (state.codexOpen) {
+      this.codexTabButtons.forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.codexTab === state.codexTab);
+      });
+      if (this._lastCodexTab !== state.codexTab) {
+        this._lastCodexTab = state.codexTab;
+        this._renderCodex(state.codexTab);
+      }
+    } else {
+      this._lastCodexTab = '';
     }
-    this.elHint.classList.toggle('is-faded', !state.showHint);
 
     const pCount = particles ? particles.activeCount : 0;
     this.elTelemetry.textContent = `GRID: ${GRID_COLS}×${GRID_ROWS} • FPS: ${state.fps} • PARTICLES: ${pCount}`;
@@ -258,12 +387,12 @@ export class HUDController {
     if (state.phase === 'victory' || state.phase === 'gameover') {
       this.elModal.classList.remove('is-hidden');
       const isVictory = state.phase === 'victory';
-      this.elModalBadge.textContent = isVictory ? 'SIMULATION COMPLETE' : 'CONTAINMENT BREACHED';
+      this.elModalBadge.textContent = isVictory ? 'SIMULATION TERMINÉE' : 'CONTAINMENT BRISÉ';
       this.elModalBadge.classList.toggle('is-defeat', !isVictory);
-      this.elModalTitle.textContent = isVictory ? 'CORE SECURED' : 'CORE SHATTERED';
+      this.elModalTitle.textContent = isVictory ? 'CORE SÉCURISÉ' : 'CORE DÉTRUIT';
       this.elModalSubtitle.textContent = isVictory
-        ? `All ${state.maxWaves} optical containment waves neutralized.`
-        : `Optical defenses overwhelmed at Wave ${Math.max(1, state.wave)}.`;
+        ? `Les ${state.maxWaves} vagues optiques ont été neutralisées.`
+        : `Défenses submergées à la vague ${Math.max(1, state.wave)}.`;
       this.elModalWave.textContent = String(Math.max(1, state.wave));
       this.elModalKills.textContent = String(state.kills);
       this.elModalScore.textContent = String(Math.floor(state.score));

@@ -56,7 +56,7 @@ function clipRayToBounds(ox, oy, dx, dy, maxDist, bounds) {
 
 /**
  * Traces all optical beams across emitters, mirrors, prisms, forks, and amps,
- * and measures beam intersections against resonators.
+ * and measures beam intersections against resonators & overchargeable laser turrets.
  */
 export function computeBeams(towers, grid, options = {}) {
   const { updateResonators = true, state = null } = options;
@@ -65,7 +65,6 @@ export function computeBeams(towers, grid, options = {}) {
   const cs = grid.cellSize;
   const hitRadius = cs * 0.34;
 
-  // Perk & Overdrive modifiers
   const quartzBonus = state ? getPerkCount(state, 'polished_quartz') * 0.15 : 0;
   const wideStacks = state ? getPerkCount(state, 'wide_aperture') : 0;
   const prismBonus = state ? getPerkCount(state, 'prism_overcharge') * 0.15 : 0;
@@ -82,6 +81,7 @@ export function computeBeams(towers, grid, options = {}) {
 
   const opticalTowers = [];
   const resonatorTowers = [];
+  const turretTowers = [];
   const emitters = [];
 
   for (let i = 0; i < towers.length; i++) {
@@ -98,6 +98,11 @@ export function computeBeams(towers, grid, options = {}) {
         t.activeHitCount = 0;
         t.hasAmplifiedHit = false;
         t.avgHitMultiplier = 1;
+      }
+    } else if (t.isTurret) {
+      turretTowers.push(entry);
+      if (updateResonators) {
+        t.overcharged = false;
       }
     }
   }
@@ -288,7 +293,7 @@ export function computeBeams(towers, grid, options = {}) {
           pierceShield: ray.pierceShield,
           amplified: ray.amplified,
           sourceId: target.id,
-          visitedEdges: nextEdges,
+          visitedEdges: new Set(nextEdges),
           visitedAmps: new Set(ray.visitedAmps),
           visitedForks: new Set(ray.visitedForks),
         });
@@ -300,7 +305,6 @@ export function computeBeams(towers, grid, options = {}) {
       const nextForks = new Set(ray.visitedForks);
       nextForks.add(target.id);
 
-      // Output 1: straight pass-through
       queue.push({
         ox: hitEntry.x,
         oy: hitEntry.y,
@@ -321,7 +325,6 @@ export function computeBeams(towers, grid, options = {}) {
         visitedForks: nextForks,
       });
 
-      // Output 2: diverted branch along target.angleDeg (or +90 deg if collinear with incoming)
       if (beams.length + queue.length < MAX_ACTIVE_BEAMS) {
         let fRad = target.angleDeg * DEG2RAD;
         let fx = Math.cos(fRad);
@@ -348,7 +351,7 @@ export function computeBeams(towers, grid, options = {}) {
           sourceId: target.id,
           visitedEdges: new Set(nextEdges),
           visitedAmps: new Set(ray.visitedAmps),
-          visitedForks: new Set(nextForks),
+          visitedForks: nextForks,
         });
       }
     } else if (target.type === 'amp') {
@@ -378,9 +381,10 @@ export function computeBeams(towers, grid, options = {}) {
     }
   }
 
-  // Evaluate beams intersecting Resonators
-  if (updateResonators && resonatorTowers.length > 0) {
+  // Evaluate beams intersecting Resonators and Laser Turrets (optical synergy!)
+  if (updateResonators && (resonatorTowers.length > 0 || turretTowers.length > 0)) {
     const resRadius = cs * 0.42;
+
     for (let i = 0; i < resonatorTowers.length; i++) {
       const res = resonatorTowers[i];
       let hits = 0;
@@ -401,6 +405,17 @@ export function computeBeams(towers, grid, options = {}) {
       res.tower.activeHitCount = hits;
       res.tower.hasAmplifiedHit = amplified;
       res.tower.avgHitMultiplier = hits > 0 ? multSum / hits : 1;
+    }
+
+    for (let i = 0; i < turretTowers.length; i++) {
+      const tur = turretTowers[i];
+      for (let b = 0; b < beams.length; b++) {
+        const beam = beams[b];
+        if (segmentCircleIntersect(beam.x1, beam.y1, beam.x2, beam.y2, tur.x, tur.y, resRadius)) {
+          tur.tower.overcharged = true;
+          break;
+        }
+      }
     }
   }
 

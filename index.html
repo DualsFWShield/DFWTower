@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="obsidian">
+<html lang="fr" data-theme="obsidian">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#07090e" />
-  <meta name="description" content="DFWTower (REFRACT) — Optical tower defense: bend lasers, split chromatic beams & defend the Core." />
+  <meta name="description" content="DFWTower (REFRACT) — Tower Defense optique : déviez des lasers, déployez des tourelles auto et défendez le Core." />
   <title>DFWTower // REFRACT Optical TD</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -20,17 +20,17 @@
     <div class="hud-layer">
 
       <!-- Top Left: Logo & Version -->
-      <header class="hud-panel hud-brand" aria-label="Game Identity">
+      <header class="hud-panel hud-brand" aria-label="Identité du jeu">
         <div class="brand-emblem">
           <img src="./icon.svg" alt="DFWTower" width="30" height="30" />
         </div>
         <div class="brand-meta">
           <div class="brand-title">REFRACT</div>
-          <div class="brand-sub">v1.1 // DFWTOWER</div>
+          <div class="brand-sub">v1.2 // DFWTOWER</div>
         </div>
       </header>
 
-      <!-- Top Center: Status Pill + Start Wave CTA + Boss Bar -->
+      <!-- Top Center: Status Pill + Start Wave CTA + Boss Bar + Toast -->
       <div class="hud-top-center">
         <div class="top-row-main">
           <div class="hud-panel status-pill" role="status" aria-live="polite">
@@ -66,13 +66,13 @@
             </div>
           </div>
 
-          <button id="btn-start-wave" class="hud-btn cta-wave" type="button" title="Start Next Wave (Enter)">
+          <button id="btn-start-wave" class="hud-btn cta-wave" type="button" title="Lancer la vague suivante (Entrée)">
             <span class="cta-dot"></span>
             <span id="btn-start-wave-label">START WAVE</span>
           </button>
         </div>
 
-        <!-- Boss Telemetry Bar (Visible only during boss encounters) -->
+        <!-- Boss Telemetry Bar -->
         <div id="boss-bar" class="hud-panel boss-bar is-hidden" aria-live="polite">
           <span class="boss-tag">PRISM-BOSS</span>
           <div class="boss-hp-track">
@@ -80,15 +80,21 @@
           </div>
           <span id="boss-shield-pill" class="boss-shield-pill">SHIELD: CYAN</span>
         </div>
+
+        <!-- Toast / Session Resume Banner -->
+        <div id="toast-banner" class="hud-panel toast-banner is-hidden" role="status">
+          <span id="toast-text">Session reprise</span>
+          <button id="btn-toast-reset" class="toast-reset is-hidden" type="button">NOUVELLE PARTIE</button>
+        </div>
       </div>
 
-      <!-- Top Right: Speed, Overdrive, Recenter, Lab Menu -->
-      <div class="hud-panel hud-controls" role="toolbar" aria-label="Simulation Controls">
-        <div class="btn-group desktop-only" aria-label="Simulation Speed">
-          <button class="ctrl-btn is-active" data-speed="1" type="button" title="1x Speed">1X</button>
-          <button class="ctrl-btn" data-speed="2" type="button" title="2x Speed">2X</button>
-          <button class="ctrl-btn" data-speed="3" type="button" title="3x Speed">3X</button>
-          <button id="btn-pause" class="ctrl-btn" type="button" title="Pause / Resume (Space)">||</button>
+      <!-- Top Right: Speed, Overdrive, Codex, Lab Menu -->
+      <div class="hud-panel hud-controls" role="toolbar" aria-label="Contrôles de simulation">
+        <div class="btn-group desktop-only" aria-label="Vitesse">
+          <button class="ctrl-btn is-active" data-speed="1" type="button" title="Vitesse 1x">1X</button>
+          <button class="ctrl-btn" data-speed="2" type="button" title="Vitesse 2x">2X</button>
+          <button class="ctrl-btn" data-speed="3" type="button" title="Vitesse 3x">3X</button>
+          <button id="btn-pause" class="ctrl-btn" type="button" title="Pause / Reprendre (Espace)">||</button>
         </div>
         <span class="ctrl-divider desktop-only"></span>
 
@@ -97,14 +103,16 @@
           <span id="overdrive-label" class="overdrive-label">⚡ 0%</span>
         </button>
 
-        <button id="btn-recenter" class="ctrl-btn icon-only" type="button" title="Fit / Recenter Camera (F)" aria-label="Fit Camera">
+        <button id="btn-codex" class="ctrl-btn icon-only" type="button" title="Guide & Descriptions des items (?)" aria-label="Guide et Codex">?</button>
+
+        <button id="btn-recenter" class="ctrl-btn icon-only desktop-only" type="button" title="Recentrer la caméra (F)" aria-label="Recentrer caméra">
           <svg viewBox="0 0 18 18" width="14" height="14">
             <path d="M2,6 L2,2 L6,2 M12,2 L16,2 L16,6 M16,12 L16,16 L12,16 M6,16 L2,16 L2,12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
             <circle cx="9" cy="9" r="1.8" fill="currentColor" />
           </svg>
         </button>
 
-        <button id="btn-mute" class="ctrl-btn icon-only desktop-only" type="button" title="Toggle Audio (M)" aria-label="Toggle Audio">
+        <button id="btn-mute" class="ctrl-btn icon-only desktop-only" type="button" title="Son On/Off (M)" aria-label="Audio">
           <svg id="icon-audio-on" viewBox="0 0 18 18" width="15" height="15">
             <polygon points="2,6.5 6,6.5 10.5,3 10.5,15 6,11.5 2,11.5" fill="currentColor" />
             <path d="M13,5.5 A4.5,4.5 0 0,1 13,12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
@@ -117,11 +125,11 @@
           </svg>
         </button>
 
-        <button id="btn-theme" class="ctrl-btn theme-btn desktop-only" type="button" title="Cycle Visual Theme">
+        <button id="btn-theme" class="ctrl-btn theme-btn desktop-only" type="button" title="Changer de thème visuel">
           <span id="theme-label">OBSIDIAN</span>
         </button>
 
-        <button id="btn-lab-menu" class="ctrl-btn icon-only" type="button" title="Lab Options, Arenas & DFWApps" aria-label="Lab Menu">
+        <button id="btn-lab-menu" class="ctrl-btn icon-only" type="button" title="Menu Labo, Sauvegarde, Arènes" aria-label="Menu Labo">
           <svg viewBox="0 0 18 18" width="15" height="15">
             <line x1="3" y1="5" x2="15" y2="5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
             <line x1="3" y1="9" x2="15" y2="9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
@@ -130,15 +138,22 @@
         </button>
       </div>
 
-      <!-- Lab Menu Drawer (Maps, Difficulty, Auto-Wave, Mobile Speed/Audio/Theme, DFWApps Link) -->
-      <div id="lab-menu" class="hud-panel lab-menu is-hidden" role="dialog" aria-label="Lab Options">
+      <!-- Mobile Quick Camera Pill (Right Edge) -->
+      <div class="hud-panel mobile-cam-pill" aria-label="Contrôles caméra">
+        <button id="btn-cam-in" class="ctrl-btn icon-only" type="button" aria-label="Zoom avant">+</button>
+        <button id="btn-cam-out" class="ctrl-btn icon-only" type="button" aria-label="Zoom arrière">−</button>
+        <button id="btn-cam-fit" class="ctrl-btn icon-only" type="button" aria-label="Recentrer">⊡</button>
+      </div>
+
+      <!-- Lab Menu Drawer -->
+      <div id="lab-menu" class="hud-panel lab-menu is-hidden" role="dialog" aria-label="Options du laboratoire">
         <div class="lab-menu-head">
-          <span>LAB CONFIGURATION</span>
-          <button id="btn-lab-close" class="ctrl-btn icon-only" type="button" aria-label="Close">✕</button>
+          <span>CONFIGURATION LABO</span>
+          <button id="btn-lab-close" class="ctrl-btn icon-only" type="button" aria-label="Fermer">✕</button>
         </div>
 
         <div class="lab-section">
-          <div class="lab-label">SIMULATION &amp; AUDIO</div>
+          <div class="lab-label">SIMULATION, AUDIO &amp; HAPTIQUE</div>
           <div class="lab-row">
             <button class="lab-chip" data-speed="1" type="button">1X</button>
             <button class="lab-chip" data-speed="2" type="button">2X</button>
@@ -148,12 +163,13 @@
           </div>
           <div class="lab-row">
             <button id="btn-lab-mute" class="lab-chip" type="button">AUDIO: ON</button>
-            <button id="btn-lab-theme" class="lab-chip" type="button">THEME: OBSIDIAN</button>
+            <button id="btn-lab-haptics" class="lab-chip" type="button">VIBR: ON</button>
+            <button id="btn-lab-theme" class="lab-chip" type="button">OBSIDIAN</button>
           </div>
         </div>
 
         <div class="lab-section">
-          <div class="lab-label">OPTICAL ARENA (RESTARTS RUN)</div>
+          <div class="lab-label">ARÈNE OPTIQUE (NOUVELLE PARTIE)</div>
           <div class="lab-col">
             <button class="lab-chip is-active" data-map="convergence" type="button">01 // CONVERGENCE</button>
             <button class="lab-chip" data-map="helix" type="button">02 // HELIX LABYRINTH</button>
@@ -162,7 +178,7 @@
         </div>
 
         <div class="lab-section">
-          <div class="lab-label">CONTAINMENT DIFFICULTY</div>
+          <div class="lab-label">DIFFICULTÉ</div>
           <div class="lab-row">
             <button class="lab-chip" data-diff="relaxed" type="button">RELAXED</button>
             <button class="lab-chip is-active" data-diff="standard" type="button">STANDARD</button>
@@ -171,59 +187,74 @@
         </div>
 
         <div class="lab-footer">
-          <button id="btn-lab-restart" class="insp-btn insp-sell" type="button">RESTART RUN</button>
-          <a class="insp-btn lab-hub-link" href="https://ui.dualsfwshield.be/store/" target="_blank" rel="noopener noreferrer">DFWAPPS STORE ↗</a>
+          <button id="btn-lab-save" class="insp-btn" type="button">💾 SAUVEGARDER</button>
+          <button id="btn-lab-codex" class="insp-btn" type="button">? GUIDE</button>
+          <button id="btn-lab-restart" class="insp-btn insp-sell" type="button">RECOMMENCER</button>
+          <a class="insp-btn lab-hub-link" href="https://ui.dualsfwshield.be/store/" target="_blank" rel="noopener noreferrer">DFWAPPS ↗</a>
         </div>
       </div>
 
       <!-- Bottom Left: Telemetry -->
-      <div class="hud-panel hud-telemetry" aria-label="Telemetry">
+      <div class="hud-panel hud-telemetry" aria-label="Télémétrie">
         <span id="hud-telemetry-text">GRID: 27×15 • FPS: 60 • PARTICLES: 0</span>
       </div>
 
-      <!-- Bottom Center: Touch Confirm Bar + Hint + 6-Tower Dock -->
+      <!-- Bottom Center: Touch Confirm Bar + Live Build Info Strip + 2-Tab Dock -->
       <div class="hud-bottom-center">
-        <!-- Touch Placement Confirmation Pill -->
-        <div id="touch-confirm-bar" class="hud-panel touch-confirm-bar is-hidden" aria-label="Confirm Placement">
-          <button id="btn-touch-rotate" class="touch-btn" type="button">↻ ROTATE</button>
-          <button id="btn-touch-build" class="touch-btn is-confirm" type="button">✓ BUILD • 100</button>
-          <button id="btn-touch-cancel" class="touch-btn is-cancel" type="button" aria-label="Cancel">✕</button>
+        <div id="touch-confirm-bar" class="hud-panel touch-confirm-bar is-hidden" aria-label="Confirmer le placement">
+          <button id="btn-touch-rotate" class="touch-btn" type="button">↻ PIVOTER</button>
+          <button id="btn-touch-build" class="touch-btn is-confirm" type="button">✓ POSER • 100</button>
+          <button id="btn-touch-cancel" class="touch-btn is-cancel" type="button" aria-label="Annuler">✕</button>
         </div>
 
-        <div id="onboarding-hint" class="hud-hint">
-          SELECT STRUCTURE [1-6] • [R] / RIGHT-CLICK ROTATE • TAP TILE TO PREVIEW
+        <!-- Live Item Description Strip -->
+        <div id="build-info-bar" class="hud-panel build-info-bar is-hidden" aria-live="polite">
+          <div class="build-info-top">
+            <strong id="build-info-name">EMITTER</strong>
+            <span id="build-info-role" class="build-info-role">SOURCE LASER</span>
+          </div>
+          <div id="build-info-desc" class="build-info-desc">Émet un faisceau laser blanc continu orientable.</div>
+          <div id="build-info-tip" class="build-info-tip">Astuce : orientez avec [R] ou clic droit.</div>
         </div>
 
-        <nav class="hud-panel tower-dock" aria-label="Optical Structures">
-          <button class="dock-item" data-tower="emitter" type="button" title="Emitter (1) — Continuous white laser">
+        <!-- 2-Tab Switcher (Optique / Tourelles) -->
+        <div class="hud-panel dock-tabs" role="tablist" aria-label="Catégories de structures">
+          <button class="dock-tab is-active" data-dock-tab="optics" role="tab" type="button">OPTIQUE (6)</button>
+          <button class="dock-tab" data-dock-tab="turret" role="tab" type="button">TOURELLES (4)</button>
+        </div>
+
+        <nav class="hud-panel tower-dock" aria-label="Structures &amp; Tourelles">
+          <!-- OPTICS TAB ITEMS -->
+          <button class="dock-item" data-tower="emitter" data-cat="optics" type="button" title="Emitter (1) — Laser blanc continu">
             <span class="dock-key">1</span>
             <span class="dock-svg">
-              <svg viewBox="0 0 32 32" width="24" height="24">
+              <svg viewBox="0 0 32 32" width="22" height="22">
                 <polygon points="16,4 26,10 26,22 16,28 6,22 6,10" fill="rgba(255,255,255,0.06)" stroke="currentColor" stroke-width="1.5" />
                 <circle cx="16" cy="16" r="3.5" fill="#ffffff" />
                 <line x1="19" y1="16" x2="29" y2="16" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
               </svg>
             </span>
             <span class="dock-meta">EMITTER <span class="dock-cost">100</span></span>
+            <span class="dock-role">LASER BLANC</span>
           </button>
 
-          <button class="dock-item" data-tower="mirror" type="button" title="Mirror (2) — Reflects beam +30% DMG per bounce">
+          <button class="dock-item" data-tower="mirror" data-cat="optics" type="button" title="Mirror (2) — +30% dégâts par rebond">
             <span class="dock-key">2</span>
             <span class="dock-svg">
-              <svg viewBox="0 0 32 32" width="24" height="24">
+              <svg viewBox="0 0 32 32" width="22" height="22">
                 <line x1="7" y1="25" x2="25" y2="7" stroke="#d8ecff" stroke-width="3" stroke-linecap="round" />
                 <line x1="9" y1="23" x2="23" y2="9" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" />
-                <polyline points="6,11 15,15 11,6" fill="none" stroke="rgba(0,240,255,0.75)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
                 <circle cx="16" cy="16" r="2.2" fill="currentColor" />
               </svg>
             </span>
             <span class="dock-meta">MIRROR <span class="dock-cost">50</span></span>
+            <span class="dock-role">REBOND +30%</span>
           </button>
 
-          <button class="dock-item" data-tower="prism" type="button" title="Prism (3) — Splits white beam into Cyan / Magenta / Amber">
+          <button class="dock-item" data-tower="prism" data-cat="optics" type="button" title="Prism (3) — Divise en Cyan / Magenta / Ambre">
             <span class="dock-key">3</span>
             <span class="dock-svg">
-              <svg viewBox="0 0 32 32" width="24" height="24">
+              <svg viewBox="0 0 32 32" width="22" height="22">
                 <line x1="3" y1="18" x2="11" y2="16" stroke="#ffffff" stroke-width="1.5" />
                 <line x1="20" y1="14" x2="29" y2="9" stroke="#00f0ff" stroke-width="1.4" />
                 <line x1="21" y1="17" x2="29" y2="17" stroke="#ff2a85" stroke-width="1.4" />
@@ -232,12 +263,13 @@
               </svg>
             </span>
             <span class="dock-meta">PRISM <span class="dock-cost">140</span></span>
+            <span class="dock-role">3 SPECTRES</span>
           </button>
 
-          <button class="dock-item" data-tower="fork" type="button" title="Beam Fork (4) — Splits any beam into 2 paths (straight + rotatable)">
+          <button class="dock-item" data-tower="fork" data-cat="optics" type="button" title="Fork (4) — Sépare tout faisceau en 2">
             <span class="dock-key">4</span>
             <span class="dock-svg">
-              <svg viewBox="0 0 32 32" width="24" height="24">
+              <svg viewBox="0 0 32 32" width="22" height="22">
                 <rect x="10" y="10" width="12" height="12" rx="2" fill="rgba(56,189,248,0.14)" stroke="#dff4ff" stroke-width="1.4" />
                 <line x1="11" y1="11" x2="21" y2="21" stroke="#00f0ff" stroke-width="1.6" />
                 <line x1="3" y1="16" x2="29" y2="16" stroke="#ffffff" stroke-width="1.4" />
@@ -245,36 +277,88 @@
               </svg>
             </span>
             <span class="dock-meta">FORK <span class="dock-cost">120</span></span>
+            <span class="dock-role">SPLIT ×2</span>
           </button>
 
-          <button class="dock-item" data-tower="resonator" type="button" title="Resonator (5) — Charges on 2+ or amplified beams, emits shockwave">
+          <button class="dock-item" data-tower="resonator" data-cat="optics" type="button" title="Resonator (5) — Onde de choc AoE + recul">
             <span class="dock-key">5</span>
             <span class="dock-svg">
-              <svg viewBox="0 0 32 32" width="24" height="24">
+              <svg viewBox="0 0 32 32" width="22" height="22">
                 <circle cx="16" cy="16" r="10" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.2" stroke-dasharray="3 2" />
                 <circle cx="16" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
                 <circle cx="16" cy="16" r="2.6" fill="#00f0ff" />
               </svg>
             </span>
             <span class="dock-meta">RESONATOR <span class="dock-cost">180</span></span>
+            <span class="dock-role">ONDE AoE</span>
           </button>
 
-          <button class="dock-item" data-tower="amp" type="button" title="Amp Lens (6) — +65% damage, widens beam & pierces shields">
+          <button class="dock-item" data-tower="amp" data-cat="optics" type="button" title="Amp (6) — +65% dégâts &amp; perce les boucliers">
             <span class="dock-key">6</span>
             <span class="dock-svg">
-              <svg viewBox="0 0 32 32" width="24" height="24">
+              <svg viewBox="0 0 32 32" width="22" height="22">
                 <path d="M13,5 Q20,16 13,27 Q6,16 13,5 Z" fill="rgba(255,184,0,0.12)" stroke="#ffb800" stroke-width="1.5" />
                 <path d="M19,5 Q26,16 19,27 Q12,16 19,5 Z" fill="rgba(0,240,255,0.08)" stroke="#ffffff" stroke-width="1.3" />
-                <line x1="4" y1="16" x2="28" y2="16" stroke="rgba(255,255,255,0.75)" stroke-width="1.4" />
               </svg>
             </span>
             <span class="dock-meta">AMP <span class="dock-cost">220</span></span>
+            <span class="dock-role">PERCE ×1.65</span>
+          </button>
+
+          <!-- TURRETS TAB ITEMS -->
+          <button class="dock-item is-hidden" data-tower="pulse" data-cat="turret" type="button" title="Pulse (7) — Tourelle laser rapide critique">
+            <span class="dock-key">7</span>
+            <span class="dock-svg">
+              <svg viewBox="0 0 32 32" width="22" height="22">
+                <circle cx="14" cy="16" r="8" fill="rgba(96,165,250,0.15)" stroke="#60a5fa" stroke-width="1.5" />
+                <line x1="16" y1="13.5" x2="28" y2="13.5" stroke="#93c5fd" stroke-width="2" stroke-linecap="round" />
+                <line x1="16" y1="18.5" x2="28" y2="18.5" stroke="#93c5fd" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="dock-meta">PULSE <span class="dock-cost">130</span></span>
+            <span class="dock-role">RAPIDE CRIT</span>
+          </button>
+
+          <button class="dock-item is-hidden" data-tower="cryo" data-cat="turret" type="button" title="Cryo (8) — Laser glacial qui ralentit &amp; fige">
+            <span class="dock-key">8</span>
+            <span class="dock-svg">
+              <svg viewBox="0 0 32 32" width="22" height="22">
+                <polygon points="16,5 25,11 25,21 16,27 7,21 7,11" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.5" />
+                <circle cx="16" cy="16" r="4" fill="#bae6fd" />
+              </svg>
+            </span>
+            <span class="dock-meta">CRYO <span class="dock-cost">150</span></span>
+            <span class="dock-role">SLOW / GEL</span>
+          </button>
+
+          <button class="dock-item is-hidden" data-tower="tesla" data-cat="turret" type="button" title="Tesla (9) — Arc ionique en chaîne anti-armure">
+            <span class="dock-key">9</span>
+            <span class="dock-svg">
+              <svg viewBox="0 0 32 32" width="22" height="22">
+                <circle cx="16" cy="16" r="8.5" fill="rgba(192,132,252,0.16)" stroke="#c084fc" stroke-width="1.5" />
+                <polyline points="17,8 13,16 18,16 14,24" fill="none" stroke="#e9d5ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <span class="dock-meta">TESLA <span class="dock-cost">190</span></span>
+            <span class="dock-role">ARC CHAÎNE</span>
+          </button>
+
+          <button class="dock-item is-hidden" data-tower="solar" data-cat="turret" type="button" title="Solar (0) — Rayon thermique croissant + brûlure">
+            <span class="dock-key">0</span>
+            <span class="dock-svg">
+              <svg viewBox="0 0 32 32" width="22" height="22">
+                <polygon points="16,4 26,10 26,22 16,28 6,22 6,10" fill="rgba(255,184,0,0.16)" stroke="#ffb800" stroke-width="1.5" />
+                <circle cx="16" cy="16" r="4.5" fill="#fcd34d" />
+              </svg>
+            </span>
+            <span class="dock-meta">SOLAR <span class="dock-cost">240</span></span>
+            <span class="dock-role">THERMIQUE</span>
           </button>
         </nav>
       </div>
 
       <!-- Bottom Right: Contextual Inspector -->
-      <aside id="inspector-panel" class="hud-panel inspector is-hidden" aria-label="Structure Inspector">
+      <aside id="inspector-panel" class="hud-panel inspector is-hidden" aria-label="Inspecteur de structure">
         <div class="inspector-header">
           <div class="inspector-title-wrap">
             <span id="insp-icon" class="insp-icon"></span>
@@ -282,26 +366,47 @@
           </div>
           <div class="insp-head-right">
             <span id="insp-level" class="insp-level">LVL 1</span>
-            <button id="btn-insp-close" class="insp-close" type="button" aria-label="Close Inspector">✕</button>
+            <button id="btn-insp-close" class="insp-close" type="button" aria-label="Fermer">✕</button>
           </div>
         </div>
 
         <div id="insp-stats" class="inspector-stats"></div>
+        <div id="insp-usage" class="insp-usage"></div>
 
         <div class="inspector-actions">
-          <button id="btn-insp-rotate" class="insp-btn" type="button" title="Rotate Structure (R)">[R] ROTATE</button>
-          <button id="btn-insp-upgrade" class="insp-btn insp-upgrade" type="button" title="Upgrade Structure (U)">UPGRADE | 165</button>
-          <button id="btn-insp-sell" class="insp-btn insp-sell" type="button" title="Sell Structure (X / Del)">SELL (+38)</button>
+          <button id="btn-insp-rotate" class="insp-btn" type="button" title="Pivoter (R)">[R] PIVOTER</button>
+          <button id="btn-insp-upgrade" class="insp-btn insp-upgrade" type="button" title="Améliorer (U)">AMÉLIORER | 165</button>
+          <button id="btn-insp-sell" class="insp-btn insp-sell" type="button" title="Vendre (X / Suppr)">VENDRE (+38)</button>
         </div>
       </aside>
+    </div>
+
+    <!-- Codex / Guide Modal -->
+    <div id="codex-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="codex-title">
+      <div class="hud-panel modal-card codex-card">
+        <div class="codex-head">
+          <div>
+            <div class="modal-badge">MANUEL OPTIQUE</div>
+            <h2 id="codex-title" class="codex-title">GUIDE &amp; DESCRIPTIONS</h2>
+          </div>
+          <button id="btn-codex-close" class="ctrl-btn icon-only" type="button" aria-label="Fermer le guide">✕</button>
+        </div>
+        <div class="codex-tabs" role="tablist">
+          <button class="lab-chip is-active" data-codex-tab="optics" type="button">OPTIQUE</button>
+          <button class="lab-chip" data-codex-tab="turret" type="button">TOURELLES</button>
+          <button class="lab-chip" data-codex-tab="effects" type="button">EFFETS</button>
+          <button class="lab-chip" data-codex-tab="enemies" type="button">ENNEMIS</button>
+        </div>
+        <div id="codex-body" class="codex-body"></div>
+      </div>
     </div>
 
     <!-- Lab Calibration Perk Choice Modal -->
     <div id="perk-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="perk-title">
       <div class="hud-panel modal-card perk-modal-card">
-        <div class="modal-badge">OPTICAL CALIBRATION</div>
-        <h2 id="perk-title" class="modal-title">SELECT UPGRADE MODULE</h2>
-        <p class="modal-subtitle">Choose 1 calibration perk to enhance your optical network.</p>
+        <div class="modal-badge">CALIBRATION OPTIQUE</div>
+        <h2 id="perk-title" class="modal-title">MODULE D'AMÉLIORATION</h2>
+        <p class="modal-subtitle">Choisissez 1 module permanent pour renforcer votre réseau.</p>
         <div id="perk-cards" class="perk-cards"></div>
       </div>
     </div>
@@ -309,16 +414,16 @@
     <!-- Victory / Defeat Modal -->
     <div id="end-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="hud-panel modal-card">
-        <div id="modal-badge" class="modal-badge">SIMULATION COMPLETE</div>
-        <h2 id="modal-title" class="modal-title">CORE SECURED</h2>
-        <p id="modal-subtitle" class="modal-subtitle">All 25 optical containment waves neutralized.</p>
+        <div id="modal-badge" class="modal-badge">SIMULATION TERMINÉE</div>
+        <h2 id="modal-title" class="modal-title">CORE SÉCURISÉ</h2>
+        <p id="modal-subtitle" class="modal-subtitle">Toutes les vagues optiques ont été neutralisées.</p>
         <div class="modal-metrics">
           <div class="metric-box">
-            <span class="metric-label">WAVE REACHED</span>
+            <span class="metric-label">VAGUE ATTEINTE</span>
             <span id="modal-wave" class="metric-value">25</span>
           </div>
           <div class="metric-box">
-            <span class="metric-label">ENTITIES PURGED</span>
+            <span class="metric-label">ÉLIMINATIONS</span>
             <span id="modal-kills" class="metric-value">0</span>
           </div>
           <div class="metric-box">
@@ -326,13 +431,13 @@
             <span id="modal-score" class="metric-value">0</span>
           </div>
           <div class="metric-box">
-            <span class="metric-label">HIGH SCORE</span>
+            <span class="metric-label">MEILLEUR SCORE</span>
             <span id="modal-highscore" class="metric-value">0</span>
           </div>
         </div>
         <div class="modal-actions">
-          <button id="btn-modal-endless" class="hud-btn cta-wave is-hidden" type="button">CONTINUE ENDLESS</button>
-          <button id="btn-modal-restart" class="hud-btn btn-secondary" type="button">RESTART SIMULATION</button>
+          <button id="btn-modal-endless" class="hud-btn cta-wave is-hidden" type="button">MODE ENDLESS</button>
+          <button id="btn-modal-restart" class="hud-btn btn-secondary" type="button">NOUVELLE PARTIE</button>
         </div>
       </div>
     </div>

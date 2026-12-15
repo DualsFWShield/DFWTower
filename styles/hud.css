@@ -202,6 +202,18 @@
   animation: pulseDot 1.2s infinite ease-in-out;
 }
 
+.cta-wave.is-super-wave {
+  border-color: rgba(255, 69, 91, 0.78);
+  background: linear-gradient(135deg, rgba(255, 42, 133, 0.28), rgba(255, 184, 0, 0.22));
+  color: #fff4f6;
+  box-shadow: 0 0 18px rgba(255, 42, 133, 0.35), var(--shadow-panel);
+}
+
+.cta-wave.is-super-wave .cta-dot {
+  background: #ff2a85;
+  box-shadow: 0 0 8px #ffb800;
+}
+
 @keyframes pulseDot {
   0%, 100% { opacity: 0.4; transform: scale(0.85); }
   50% { opacity: 1; transform: scale(1.15); }
@@ -1240,6 +1252,11 @@
   }
   .build-info-tip {
     display: none;
+  }
+  .dock-tab {
+    padding: 4px 8px;
+    font-size: 9px;
+    letter-spacing: 0.04em;
   }
   .dock-item {
     min-width: 74px;

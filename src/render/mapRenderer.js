@@ -481,7 +481,7 @@ export function renderMap(ctx, grid, state, theme) {
   if (activePreviewCell && state.buildType) {
     const { col, row } = activePreviewCell;
     if (grid.inBounds(col, row)) {
-      const valid = grid.canPlace(col, row, state.towers);
+      const valid = grid.canPlace(col, row, state.towers, state.buildType);
       const x = offsetX + col * cs;
       const y = offsetY + row * cs;
 
@@ -499,11 +499,18 @@ export function renderMap(ctx, grid, state, theme) {
       ctx.moveTo(x + b, y + cs - 2); ctx.lineTo(x + 2, y + cs - 2); ctx.lineTo(x + 2, y + cs - b);
       ctx.stroke();
 
-      // Preview range ring for turrets & resonators
+      // Preview range ring for turrets, nexus, pulsar, beacon, and mine
       const def = TOWER_TYPES[state.buildType];
-      if (def && (def.category === 'turret' || state.buildType === 'resonator')) {
+      if (
+        def &&
+        (def.category === 'turret' ||
+          state.buildType === 'pulsar' ||
+          state.buildType === 'nexus' ||
+          state.buildType === 'beacon' ||
+          state.buildType === 'mine')
+      ) {
         const lvl0 = def.levels[0];
-        const rangeTiles = lvl0.rangeTiles || lvl0.radiusTiles;
+        const rangeTiles = lvl0.rangeTiles || lvl0.radiusTiles || lvl0.splashTiles;
         if (rangeTiles) {
           const cx = x + cs * 0.5;
           const cy = y + cs * 0.5;
@@ -522,7 +529,7 @@ export function renderMap(ctx, grid, state, theme) {
     }
   }
 
-  // 6. Selected tower tactical ring + turret/resonator range ring
+  // 6. Selected tower tactical ring + range ring
   if (state.selectedTowerId !== null) {
     const sel = state.towers.find((tw) => tw.id === state.selectedTowerId);
     if (sel) {
@@ -530,9 +537,15 @@ export function renderMap(ctx, grid, state, theme) {
       const r = cs * 0.7;
       ctx.save();
 
-      if (sel.isTurret || sel.type === 'resonator') {
+      if (
+        sel.isTurret ||
+        sel.type === 'pulsar' ||
+        sel.type === 'nexus' ||
+        sel.type === 'beacon' ||
+        sel.type === 'mine'
+      ) {
         const stats = sel.getStats();
-        const rangeTiles = stats.rangeTiles || stats.radiusTiles;
+        const rangeTiles = stats.rangeTiles || stats.radiusTiles || stats.splashTiles;
         if (rangeTiles) {
           ctx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
           ctx.fillStyle = 'rgba(0, 240, 255, 0.035)';

@@ -16,6 +16,8 @@ export class SynthAudio {
     this._lastRailAt = 0;
     this._lastNovaAt = 0;
     this._lastVortexAt = 0;
+    this._lastMineAt = 0;
+    this._lastHarvesterAt = 0;
     this._lastHapticAt = 0;
   }
 
@@ -215,6 +217,29 @@ export class SynthAudio {
     this._lastVortexAt = nowMs;
     this._tone({ freq: 290, endFreq: 130, type: 'sine', duration: 0.24, gain: 0.12 });
     this._tone({ freq: 435, endFreq: 220, type: 'triangle', duration: 0.18, gain: 0.07, delay: 0.02 });
+  }
+
+  playMineBlast() {
+    const nowMs = performance.now();
+    if (nowMs - this._lastMineAt < 120) return;
+    this._lastMineAt = nowMs;
+    this._tone({ freq: 145, endFreq: 38, type: 'sawtooth', duration: 0.26, gain: 0.18 });
+    this._tone({ freq: 520, endFreq: 150, type: 'triangle', duration: 0.14, gain: 0.1, delay: 0.015 });
+    this.triggerHaptic('click', 120);
+  }
+
+  playHarvesterTick() {
+    const nowMs = performance.now();
+    if (nowMs - this._lastHarvesterAt < 350) return;
+    this._lastHarvesterAt = nowMs;
+    this._tone({ freq: 784, endFreq: 1175, type: 'sine', duration: 0.11, gain: 0.065 });
+  }
+
+  playSuperWave() {
+    this._tone({ freq: 220, endFreq: 440, type: 'sawtooth', duration: 0.28, gain: 0.16 });
+    this._tone({ freq: 330, endFreq: 660, type: 'triangle', duration: 0.34, gain: 0.14, delay: 0.1 });
+    this._tone({ freq: 523.25, endFreq: 880, type: 'sine', duration: 0.4, gain: 0.14, delay: 0.2 });
+    this.triggerHaptic('warning');
   }
 
   playKill(isBoss = false) {

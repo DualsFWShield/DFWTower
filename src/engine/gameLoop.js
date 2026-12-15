@@ -48,6 +48,7 @@ export class GameLoop {
   }
 
   recomputeOptics() {
+    this._updateBeaconBuffs();
     const res = computeBeams(this.state.towers, this.grid, {
       updateResonators: true,
       state: this.state,
@@ -55,11 +56,46 @@ export class GameLoop {
     this.state.beams = res.beams;
     this.state.beamHits = res.hitPoints;
 
-    const prismHits = res.hitPoints.filter((hp) => hp.type === 'prism' || hp.type === 'fork').length;
-    if (prismHits > this._lastHitBeamCount && this.state.elapsedTime > 0.25) {
+    const specHits = res.hitPoints.filter((hp) => hp.type === 'spectrum').length;
+    if (specHits > this._lastHitBeamCount && this.state.elapsedTime > 0.25) {
       this.synth.playPrismChime();
     }
-    this._lastHitBeamCount = prismHits;
+    this._lastHitBeamCount = specHits;
+  }
+
+  _updateBeaconBuffs() {
+    const state = this.state;
+    const grid = this.grid;
+    const cs = grid.cellSize;
+    const towers = state.towers;
+    const moduleBonus = 1 + getPerkCount(state, 'module_overdrive') * 0.25;
+
+    const beacons = [];
+    for (let i = 0; i < towers.length; i++) {
+      const tw = towers[i];
+      tw.beaconMult = 1;
+      if (tw.type === 'beacon' && tw.disabledTimer <= 0) {
+        const pos = grid.cellToWorld(tw.col, tw.row);
+        const st = tw.getStats();
+        beacons.push({ x: pos.x, y: pos.y, rPx: st.rangeTiles * cs, bonus: st.buffBonus * moduleBonus });
+      }
+    }
+
+    if (beacons.length === 0) return;
+
+    for (let i = 0; i < towers.length; i++) {
+      const tw = towers[i];
+      if (tw.type === 'beacon') continue;
+      const pos = grid.cellToWorld(tw.col, tw.row);
+      let bestBonus = 0;
+      for (let b = 0; b < beacons.length; b++) {
+        const bc = beacons[b];
+        if (Math.hypot(pos.x - bc.x, pos.y - bc.y) <= bc.rPx) {
+          if (bc.bonus > bestBonus) bestBonus = bc.bonus;
+        }
+      }
+      tw.beaconMult = 1 + bestBonus;
+    }
   }
 
   _frame(rawDt) {
@@ -162,13 +198,18 @@ export class GameLoop {
       }
     }
 
-    // Tick tower status timers (Boss EMP cooldown, flash pulse, resonator cooldown)
+    // Tick tower status timers (Boss EMP cooldown, flash pulse, pulsar/mine/boost timers)
     for (let i = 0; i < state.towers.length; i++) {
       const tw = state.towers[i];
       if (tw.disabledTimer > 0) tw.disabledTimer = Math.max(0, tw.disabledTimer - dt);
       if (tw.damageFlash > 0) tw.damageFlash = Math.max(0, tw.damageFlash - dt * 4);
       if (tw.resonatorCooldown > 0) tw.resonatorCooldown = Math.max(0, tw.resonatorCooldown - dt);
+      if (tw.pulsarBoostTimer > 0) tw.pulsarBoostTimer = Math.max(0, tw.pulsarBoostTimer - dt);
+      if (tw.mineCooldown > 0) tw.mineCooldown = Math.max(0, tw.mineCooldown - dt);
+      if (tw.mineFlash > 0) tw.mineFlash = Math.max(0, tw.mineFlash - dt * 3);
     }
+
+    this._updateBeaconBuffs();
 
     const waveResult = this.waveManager.update(dt, state, grid);
     if (waveResult && waveResult.completed) {
@@ -179,6 +220,8 @@ export class GameLoop {
         tw.beamEndY = null;
         tw.secBeamEndX = null;
         tw.secBeamEndY = null;
+        tw.nexusBeams = [];
+        tw.pulsarBoostTimer = 0;
         tw.rampTime = 0;
       }
       if (waveResult.victory) {
@@ -291,7 +334,7 @@ export class GameLoop {
       }
     }
 
-    // 5. Resonator charging & AoE shockwaves (respects EMP disable & post-pulse cooldown)
+    // 5. Pulsar charging & AoE Prismatic Nova shockwaves (+ turret cadence boost)
     const cs = grid.cellSize;
     const resStacks = getPerkCount(state, 'harmonic_overclock');
     const resChargeBonus = 1 + resStacks * 0.4;
@@ -299,14 +342,15 @@ export class GameLoop {
 
     for (let i = 0; i < state.towers.length; i++) {
       const tw = state.towers[i];
-      if (tw.type !== 'resonator' || tw.disabledTimer > 0 || tw.resonatorCooldown > 0) continue;
+      if (tw.type !== 'pulsar' || tw.disabledTimer > 0 || tw.resonatorCooldown > 0) continue;
 
       const stats = tw.getStats();
-      const canCharge = tw.activeHitCount >= 2 || tw.hasAmplifiedHit;
+      const canCharge = tw.activeHitCount >= 1;
       if (canCharge) {
         const rateScale =
-          (1 + Math.max(0, tw.activeHitCount - 2) * 0.25 + (tw.hasAmplifiedHit ? 0.25 : 0)) *
-          resChargeBonus;
+          (1 + Math.max(0, tw.activeHitCount - 1) * 0.25 + (tw.hasAmplifiedHit ? 0.25 : 0)) *
+          resChargeBonus *
+          (tw.beaconMult || 1);
         tw.charge = Math.min(100, tw.charge + stats.chargeRate * rateScale * dt);
       } else if (tw.charge > 0) {
         tw.charge = Math.max(0, tw.charge - 14 * dt);
@@ -314,23 +358,37 @@ export class GameLoop {
 
       if (tw.charge >= 100) {
         tw.charge = 0;
-        tw.resonatorCooldown = 1.8;
+        tw.resonatorCooldown = 1.4;
         tw.lastDischargeTime = state.elapsedTime;
         const pos = grid.cellToWorld(tw.col, tw.row);
         const radiusPx = stats.radiusTiles * cs;
         const knockPx = stats.knockbackTiles * cs * resKnockBonus;
+        const novaDmg = stats.damage * Math.min(2.5, tw.avgHitMultiplier || 1);
 
         this.particles.spawnShockwave(pos.x, pos.y, radiusPx, '#00F0FF');
-        this.particles.spawnBurst(pos.x, pos.y, '#00F0FF', 16, 1.15);
+        this.particles.spawnBurst(pos.x, pos.y, '#E879F9', 16, 1.15);
         this.synth.playResonatorPulse();
-        this.renderer.addShake(3.2);
+        this.renderer.addShake(3.0);
+
+        // Grant +25% cadence boost to nearby turrets for 2.5s
+        for (let ti = 0; ti < state.towers.length; ti++) {
+          const other = state.towers[ti];
+          if (!other.isTurret || other.disabledTimer > 0) continue;
+          const oPos = grid.cellToWorld(other.col, other.row);
+          if (Math.hypot(oPos.x - pos.x, oPos.y - pos.y) <= radiusPx) {
+            other.pulsarBoostTimer = Math.max(other.pulsarBoostTimer, 2.5);
+          }
+        }
 
         for (let ei = 0; ei < state.enemies.length; ei++) {
           const e = state.enemies[ei];
           if (e.dead || e.reachedCore) continue;
           const dist = Math.hypot(e.x - pos.x, e.y - pos.y);
           if (dist <= radiusPx) {
-            e.applyHit(stats.damage, 'white', true, 1, 0, { state });
+            e.applyHit(novaDmg, 'cyan', true, 1, 0, { state });
+            if (!e.isBoss && e.freezeTimer < 0.45) {
+              e.freezeTimer = Math.max(e.freezeTimer, 0.45);
+            }
             e.applyKnockback(knockPx);
             e.updatePosition(grid);
             if (e.dead) {
@@ -341,14 +399,137 @@ export class GameLoop {
       }
     }
 
-    // 6. Auto-Targeting Laser Turrets
+    // 6. Nexus Multi-Target Optical Relays
+    this._updateNexusRelays(dt, queueDeath);
+
+    // 7. Auto-Targeting Laser Turrets (7 types)
     this._updateLaserTurrets(dt, queueDeath);
 
-    // 7. Iteratively process all deaths & cascade splashes
+    // 8. Tactical Modules (Harvester, Stasis Pad, Quantum Mine)
+    this._updateModules(dt, queueDeath);
+
+    // 9. Iteratively process all deaths & cascade splashes
     this._processDeathQueue(deathQueue, pendingSpawns, queueDeath);
 
-    // 8. Clean compaction
+    // 10. Clean compaction
     this._compactEnemies(state, pendingSpawns);
+  }
+
+  _updateNexusRelays(dt, queueDeath) {
+    const state = this.state;
+    const grid = this.grid;
+    const cs = grid.cellSize;
+    const enemies = state.enemies;
+    const spectrumBonus = getPerkCount(state, 'spectrum_mastery') * 0.18;
+
+    for (let i = 0; i < state.towers.length; i++) {
+      const tw = state.towers[i];
+      if (tw.type !== 'nexus') continue;
+      tw.nexusBeams = [];
+
+      if (tw.disabledTimer > 0 || tw.nexusInputDps <= 0 || enemies.length === 0) continue;
+
+      const pos = grid.cellToWorld(tw.col, tw.row);
+      const stats = tw.getStats();
+      const rangePx = stats.rangeTiles * cs;
+      const targets = this._findTurretTargets(pos.x, pos.y, rangePx, enemies, stats.targets);
+      if (targets.length === 0) continue;
+
+      const perTargetDps = tw.nexusInputDps * (stats.efficiency + spectrumBonus) * (tw.beaconMult || 1);
+      tw.aimAngle = Math.atan2(targets[0].y - pos.y, targets[0].x - pos.x);
+      tw.firingFlash = 0.85;
+
+      for (let ti = 0; ti < targets.length; ti++) {
+        const tg = targets[ti];
+        tg.applyHit(perTargetDps * dt, tw.nexusColor, tw.nexusPierce, 1.15, dt, { state });
+        tw.nexusBeams.push({ x: tg.x, y: tg.y, color: tw.nexusColor });
+        if (Math.random() < dt * 8) {
+          const sparkCol = tw.nexusColor === 'prismatic' ? '#E879F9' : '#00F0FF';
+          this.particles.spawnSpark(tg.x, tg.y, sparkCol, 0.6);
+        }
+        if (tg.dead) queueDeath(tg);
+      }
+    }
+  }
+
+  _updateModules(dt, queueDeath) {
+    const state = this.state;
+    const grid = this.grid;
+    const cs = grid.cellSize;
+    const enemies = state.enemies;
+    const moduleStacks = getPerkCount(state, 'module_overdrive');
+    const moduleBonusMult = 1 + moduleStacks * 0.25;
+
+    for (let i = 0; i < state.towers.length; i++) {
+      const tw = state.towers[i];
+      if (!tw.isModule || tw.disabledTimer > 0) continue;
+      const pos = grid.cellToWorld(tw.col, tw.row);
+      const stats = tw.getStats();
+
+      if (tw.type === 'harvester' && state.phase === 'wave') {
+        if (state.overdriveTimer <= 0 && state.overdriveCooldown <= 0) {
+          state.overdrive = Math.min(100, state.overdrive + stats.odRate * moduleBonusMult * dt);
+        }
+        tw.harvesterTimer -= dt;
+        if (tw.harvesterTimer <= 0) {
+          tw.harvesterTimer = 6.0;
+          const gain = Math.round(stats.pulseFlux * moduleBonusMult);
+          state.flux += gain;
+          this.particles.spawnBurst(pos.x, pos.y, '#34D399', 8, 0.75);
+          this.particles.spawnFloatingText(pos.x, pos.y - 12, `+${gain}⚡`, '#34D399');
+          this.synth.playHarvesterTick();
+          state.hudDirty = true;
+        }
+      } else if (tw.type === 'stasis' && enemies.length > 0) {
+        const padR = cs * 0.88;
+        for (let ei = 0; ei < enemies.length; ei++) {
+          const e = enemies[ei];
+          if (e.dead || e.reachedCore) continue;
+          if (Math.hypot(e.x - pos.x, e.y - pos.y) <= padR) {
+            e.cryoSlowTimer = 0.25;
+            e.cryoSlowAmount = Math.max(e.cryoSlowAmount, stats.slowFactor);
+            if (e.type === 'wraith' || e.type === 'boss_overlord') {
+              e.phaseTimer = Math.max(e.phaseTimer, 2.0);
+            }
+            e.applyHit(stats.dps * dt, 'cyan', false, 1, dt, { state });
+            if (e.dead) queueDeath(e);
+          }
+        }
+      } else if (tw.type === 'mine' && tw.mineCooldown <= 0 && enemies.length > 0) {
+        const triggerR = cs * 0.75;
+        let triggered = false;
+        for (let ei = 0; ei < enemies.length; ei++) {
+          const e = enemies[ei];
+          if (e.dead || e.reachedCore) continue;
+          if (Math.hypot(e.x - pos.x, e.y - pos.y) <= triggerR) {
+            triggered = true;
+            break;
+          }
+        }
+        if (triggered) {
+          const splashR = stats.splashTiles * cs;
+          const knockPx = stats.knockbackTiles * cs;
+          tw.mineCooldown = stats.rearmTime * Math.max(0.55, 1 - moduleStacks * 0.25);
+          tw.mineFlash = 1;
+
+          this.particles.spawnShockwave(pos.x, pos.y, splashR, '#FF2A85');
+          this.particles.spawnBurst(pos.x, pos.y, '#FFB800', 16, 1.1);
+          this.synth.playMineBlast();
+          this.renderer.addShake(2.8);
+
+          for (let ei = 0; ei < enemies.length; ei++) {
+            const e = enemies[ei];
+            if (e.dead || e.reachedCore) continue;
+            if (Math.hypot(e.x - pos.x, e.y - pos.y) <= splashR) {
+              e.applyHit(stats.damage, 'magenta', false, 1, 0, { state });
+              e.applyKnockback(knockPx);
+              e.updatePosition(grid);
+              if (e.dead) queueDeath(e);
+            }
+          }
+        }
+      }
+    }
   }
 
   _updateEnemyAbilities(dt, pendingSpawns) {
@@ -574,6 +755,7 @@ export class GameLoop {
       const pos = grid.cellToWorld(tw.col, tw.row);
       const stats = tw.getStats();
       const rangePx = stats.rangeTiles * cs;
+      const buffMult = (tw.beaconMult || 1) * (tw.pulsarBoostTimer > 0 ? 1.25 : 1);
 
       if (tw.type === 'pulse') {
         const [target] = this._findTurretTargets(pos.x, pos.y, rangePx, enemies, 1);
@@ -585,12 +767,12 @@ export class GameLoop {
         tw.aimAngle = Math.atan2(target.y - pos.y, target.x - pos.x);
 
         if (tw.cooldown <= 0) {
-          const rate = stats.fireRate * (tw.overcharged ? 1.35 : 1);
+          const rate = stats.fireRate * (tw.overcharged ? 1.35 : 1) * buffMult;
           tw.cooldown = 1 / rate;
           tw.firingFlash = 1;
 
           const isCrit = Math.random() < stats.critChance;
-          const dmg = stats.damage * (isCrit ? 2.0 : 1.0);
+          const dmg = stats.damage * (isCrit ? 2.0 : 1.0) * buffMult;
           const dealt = target.applyHit(dmg, 'white', false, 1, 0, {
             state,
             isCrit,
@@ -629,8 +811,8 @@ export class GameLoop {
             tw.secBeamEndX = tg.x;
             tw.secBeamEndY = tg.y;
           }
-          tg.applyHit(stats.dps * dt, 'cyan', false, 1, dt, { state });
-          const froze = tg.applyCryoChill(stats.slowFactor, stats.freezeRate, dt, this.particles);
+          tg.applyHit(stats.dps * buffMult * dt, 'cyan', false, 1, dt, { state });
+          const froze = tg.applyCryoChill(stats.slowFactor, stats.freezeRate * buffMult, dt, this.particles);
           if (froze) {
             this.synth.playCryoFreeze();
             this.particles.spawnBurst(tg.x, tg.y, '#7DD3FC', 10, 0.8);
@@ -647,7 +829,7 @@ export class GameLoop {
         tw.aimAngle = Math.atan2(first.y - pos.y, first.x - pos.x);
 
         if (tw.cooldown <= 0) {
-          tw.cooldown = 1 / stats.fireRate;
+          tw.cooldown = 1 / (stats.fireRate * buffMult);
           tw.firingFlash = 1;
 
           const maxJumps = stats.chains + (tw.overcharged ? 2 : 0);
@@ -660,7 +842,7 @@ export class GameLoop {
           for (let j = 0; j < maxJumps && currTarget; j++) {
             hitSet.add(currTarget.id);
             const falloff = Math.pow(0.84, j);
-            currTarget.applyHit(stats.damage * falloff, 'white', false, 1, 0, {
+            currTarget.applyHit(stats.damage * buffMult * falloff, 'white', false, 1, 0, {
               state,
               ionVuln: true,
               antiArmorBonus: 0.5,
@@ -710,9 +892,9 @@ export class GameLoop {
         tw.firingFlash = 1;
 
         const rampMult = 1 + (tw.rampTime / 3.0) * (stats.maxRamp - 1);
-        target.applyHit(stats.dps * rampMult * dt, 'amber', false, rampMult, dt, {
+        target.applyHit(stats.dps * rampMult * buffMult * dt, 'amber', false, rampMult, dt, {
           state,
-          solarBurnDps: stats.burnDps,
+          solarBurnDps: stats.burnDps * buffMult,
           solarOvercharged: tw.overcharged,
         });
         this.synth.playSolarLock();
@@ -723,7 +905,6 @@ export class GameLoop {
           tw.targetId = null;
           continue;
         }
-        // Pick highest-HP enemy in range (tie-break furthest)
         let target = candidates[0];
         for (let ci = 1; ci < candidates.length; ci++) {
           if (candidates[ci].hp > target.hp) target = candidates[ci];
@@ -737,11 +918,11 @@ export class GameLoop {
         tw.aimAngle = Math.atan2(dirY, dirX);
 
         if (tw.cooldown <= 0) {
-          tw.cooldown = 1 / stats.fireRate;
+          tw.cooldown = 1 / (stats.fireRate * buffMult);
           tw.firingFlash = 1;
           const endX = pos.x + dirX * rangePx;
           const endY = pos.y + dirY * rangePx;
-          const dmg = stats.damage * (tw.overcharged ? 1.45 : 1);
+          const dmg = stats.damage * (tw.overcharged ? 1.45 : 1) * buffMult;
           const pad = tw.overcharged ? 10 : 6;
 
           for (let ei = 0; ei < enemies.length; ei++) {
@@ -769,10 +950,10 @@ export class GameLoop {
         tw.aimAngle = Math.atan2(target.y - pos.y, target.x - pos.x);
 
         if (tw.cooldown <= 0) {
-          tw.cooldown = 1 / stats.fireRate;
+          tw.cooldown = 1 / (stats.fireRate * buffMult);
           tw.firingFlash = 1;
           const splashR = stats.splashTiles * cs * (tw.overcharged ? 1.35 : 1);
-          const dmg = stats.damage * (tw.overcharged ? 1.3 : 1);
+          const dmg = stats.damage * (tw.overcharged ? 1.3 : 1) * buffMult;
 
           this.particles.spawnBolt(pos.x, pos.y, target.x, target.y, '#FB7185', 2.8, false, 0.14);
           this.particles.spawnShockwave(target.x, target.y, splashR, '#FB7185');
@@ -784,7 +965,7 @@ export class GameLoop {
             if (Math.hypot(e.x - target.x, e.y - target.y) <= splashR) {
               e.applyHit(dmg, 'amber', false, 1, 0, {
                 state,
-                solarBurnDps: stats.burnDps,
+                solarBurnDps: stats.burnDps * buffMult,
               });
               if (e.dead) queueDeath(e);
             }
@@ -799,14 +980,14 @@ export class GameLoop {
         }
         tw.targetId = inRange[0].id;
         if (tw.cooldown <= 0) {
-          tw.cooldown = 1 / stats.fireRate;
+          tw.cooldown = 1 / (stats.fireRate * buffMult);
           tw.firingFlash = 1;
           const pullPx = stats.pullTiles * cs * (tw.overcharged ? 1.35 : 1);
           this.particles.spawnShockwave(pos.x, pos.y, rangePx, '#E879F9');
 
           for (let ei = 0; ei < inRange.length; ei++) {
             const e = inRange[ei];
-            e.applyHit(stats.damage, 'magenta', false, 1, 0, { state });
+            e.applyHit(stats.damage * buffMult, 'magenta', false, 1, 0, { state });
             if (tw.overcharged) {
               e.slowTimer = Math.max(e.slowTimer, 1.4);
             }

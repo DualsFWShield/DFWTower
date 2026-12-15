@@ -35,17 +35,30 @@ export class Tower {
     this.level = 1;
     this.totalInvested = purchaseCost !== null ? purchaseCost : def.cost;
 
-    // Boss EMP cooldown state (structures are indestructible)
+    // Boss EMP cooldown & buff state (structures are indestructible)
     this.disabledTimer = 0;
     this.damageFlash = 0;
+    this.beaconMult = 1;
+    this.pulsarBoostTimer = 0;
 
-    // Resonator runtime state
+    // Pulsar runtime state
     this.charge = 0;
     this.resonatorCooldown = 0;
     this.activeHitCount = 0;
     this.hasAmplifiedHit = false;
     this.avgHitMultiplier = 1;
     this.lastDischargeTime = -99;
+
+    // Nexus optical relay runtime state
+    this.nexusInputDps = 0;
+    this.nexusColor = 'white';
+    this.nexusPierce = false;
+    this.nexusBeams = [];
+
+    // Tactical Modules runtime state
+    this.harvesterTimer = 6.0;
+    this.mineCooldown = 0;
+    this.mineFlash = 0;
 
     // Auto-targeting Laser Turret runtime state
     this.overcharged = false;
@@ -67,6 +80,10 @@ export class Tower {
 
   get isTurret() {
     return this.def.category === 'turret';
+  }
+
+  get isModule() {
+    return this.def.category === 'module';
   }
 
   getStats() {
@@ -105,6 +122,7 @@ export class Tower {
     this.beamEndY = null;
     this.secBeamEndX = null;
     this.secBeamEndY = null;
+    this.nexusBeams = [];
     this.rampTime = 0;
   }
 

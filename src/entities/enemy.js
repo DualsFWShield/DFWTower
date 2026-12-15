@@ -99,7 +99,16 @@ export class Enemy {
 
     const cryoStacks = state ? getPerkCount(state, 'cryo_dispersion') : 0;
 
-    if (color === 'cyan') {
+    if (color === 'prismatic') {
+      this.slowTimer = Math.max(this.slowTimer, CHROMATIC_EFFECTS.cyan.duration + cryoStacks * 1.0);
+      this.vulnTimer = Math.max(this.vulnTimer, CHROMATIC_EFFECTS.magenta.duration);
+      this.burnTimer = Math.max(this.burnTimer, CHROMATIC_EFFECTS.amber.duration);
+      const candidateDps =
+        solarBurnDps > 0
+          ? solarBurnDps
+          : CHROMATIC_EFFECTS.amber.baseBurnDps * Math.max(1, beamMultiplier * 0.78);
+      this.burnDps = Math.max(this.burnDps, candidateDps);
+    } else if (color === 'cyan') {
       this.slowTimer = CHROMATIC_EFFECTS.cyan.duration + cryoStacks * 1.0;
     } else if (color === 'magenta') {
       this.vulnTimer = CHROMATIC_EFFECTS.magenta.duration;
@@ -160,6 +169,8 @@ export class Enemy {
       this.damagePopupAccum += dealt;
       if (isCrit) {
         this.damagePopupColor = '#FFE66D';
+      } else if (color === 'prismatic') {
+        this.damagePopupColor = '#E879F9';
       } else if (color !== 'white') {
         this.damagePopupColor = color;
       }

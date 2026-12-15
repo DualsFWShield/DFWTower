@@ -67,7 +67,7 @@ export function computeBeams(towers, grid, options = {}) {
 
   const quartzBonus = state ? getPerkCount(state, 'polished_quartz') * 0.15 : 0;
   const wideStacks = state ? getPerkCount(state, 'wide_aperture') : 0;
-  const prismBonus = state ? getPerkCount(state, 'prism_overcharge') * 0.15 : 0;
+  const spectrumBonus = state ? getPerkCount(state, 'spectrum_mastery') * 0.18 : 0;
   const overdriveActive = Boolean(state && state.overdriveTimer > 0);
   const dpsGlobalMult = (1 + wideStacks * 0.2) * (overdriveActive ? OVERDRIVE_CONFIG.dmgMult : 1);
   const widthGlobalMult = (1 + wideStacks * 0.14) * (overdriveActive ? OVERDRIVE_CONFIG.widthMult : 1);
@@ -80,7 +80,8 @@ export function computeBeams(towers, grid, options = {}) {
   };
 
   const opticalTowers = [];
-  const resonatorTowers = [];
+  const pulsarTowers = [];
+  const nexusTowers = [];
   const turretTowers = [];
   const emitters = [];
 
@@ -92,14 +93,21 @@ export function computeBeams(towers, grid, options = {}) {
 
     if (t.type === 'emitter') {
       if (!isDisabled) emitters.push(entry);
-    } else if (t.type === 'mirror' || t.type === 'prism' || t.type === 'fork' || t.type === 'amp') {
+    } else if (t.type === 'mirror' || t.type === 'spectrum' || t.type === 'amp') {
       if (!isDisabled) opticalTowers.push(entry);
-    } else if (t.type === 'resonator') {
-      if (!isDisabled) resonatorTowers.push(entry);
+    } else if (t.type === 'pulsar') {
+      if (!isDisabled) pulsarTowers.push(entry);
       if (updateResonators) {
         t.activeHitCount = 0;
         t.hasAmplifiedHit = false;
         t.avgHitMultiplier = 1;
+      }
+    } else if (t.type === 'nexus') {
+      if (!isDisabled) nexusTowers.push(entry);
+      if (updateResonators) {
+        t.nexusInputDps = 0;
+        t.nexusColor = 'white';
+        t.nexusPierce = false;
       }
     } else if (t.isTurret) {
       if (!isDisabled) turretTowers.push(entry);
@@ -115,7 +123,7 @@ export function computeBeams(towers, grid, options = {}) {
     const em = emitters[i];
     const stats = em.tower.getStats();
     const rad = em.tower.angleDeg * DEG2RAD;
-    const baseDps = stats.dps * dpsGlobalMult;
+    const baseDps = stats.dps * dpsGlobalMult * (em.tower.beaconMult || 1);
     queue.push({
       ox: em.x,
       oy: em.y,
@@ -133,7 +141,7 @@ export function computeBeams(towers, grid, options = {}) {
       sourceId: em.tower.id,
       visitedEdges: new Set(),
       visitedAmps: new Set(),
-      visitedForks: new Set(),
+      visitedSpectrums: new Set(),
     });
   }
 
@@ -155,7 +163,7 @@ export function computeBeams(towers, grid, options = {}) {
       if (ct.id === ray.sourceId) continue;
 
       if (ct.type === 'amp' && ray.visitedAmps.has(ct.id)) continue;
-      if (ct.type === 'fork' && ray.visitedForks.has(ct.id)) continue;
+      if (ct.type === 'spectrum' && ray.visitedSpectrums.has(ct.id)) continue;
 
       const t = rayCircleIntersect(ray.ox, ray.oy, dx, dy, candidate.x, candidate.y, hitRadius);
       if (t === null || t <= 2 || t >= closestT) continue;
@@ -241,121 +249,33 @@ export function computeBeams(towers, grid, options = {}) {
         sourceId: target.id,
         visitedEdges: nextEdges,
         visitedAmps: new Set(ray.visitedAmps),
-        visitedForks: new Set(ray.visitedForks),
+        visitedSpectrums: new Set(ray.visitedSpectrums),
       });
-    } else if (target.type === 'prism') {
-      const pStats = target.getStats();
-      const pRange = Math.max(nextRange, pStats.rangeTiles * cs);
-      const splitMult = Math.min(1.5, pStats.splitRatio + prismBonus);
-
-      if (ray.color === 'white') {
-        const splits = [
-          { color: 'cyan', offsetDeg: -30 },
-          { color: 'magenta', offsetDeg: 0 },
-          { color: 'amber', offsetDeg: 30 },
-        ];
-        for (let s = 0; s < splits.length; s++) {
-          if (beams.length + queue.length >= MAX_ACTIVE_BEAMS) break;
-          const sp = splits[s];
-          const sRad = (target.angleDeg + sp.offsetDeg) * DEG2RAD;
-          queue.push({
-            ox: hitEntry.x,
-            oy: hitEntry.y,
-            dx: Math.cos(sRad),
-            dy: Math.sin(sRad),
-            color: sp.color,
-            dps: ray.dps * splitMult,
-            baseDps: ray.baseDps,
-            remainingRange: pRange,
-            depth: ray.depth + 1,
-            bounces: ray.bounces,
-            widthScale: ray.widthScale,
-            pierceShield: ray.pierceShield,
-            amplified: ray.amplified,
-            sourceId: target.id,
-            visitedEdges: new Set(nextEdges),
-            visitedAmps: new Set(ray.visitedAmps),
-            visitedForks: new Set(ray.visitedForks),
-          });
-        }
-      } else {
-        const pRad = target.angleDeg * DEG2RAD;
-        queue.push({
-          ox: hitEntry.x,
-          oy: hitEntry.y,
-          dx: Math.cos(pRad),
-          dy: Math.sin(pRad),
-          color: ray.color,
-          dps: ray.dps * Math.min(1.35, splitMult + 0.15),
-          baseDps: ray.baseDps,
-          remainingRange: pRange,
-          depth: ray.depth + 1,
-          bounces: ray.bounces,
-          widthScale: ray.widthScale,
-          pierceShield: ray.pierceShield,
-          amplified: ray.amplified,
-          sourceId: target.id,
-          visitedEdges: new Set(nextEdges),
-          visitedAmps: new Set(ray.visitedAmps),
-          visitedForks: new Set(ray.visitedForks),
-        });
-      }
-    } else if (target.type === 'fork') {
-      const fStats = target.getStats();
-      const fRange = Math.max(nextRange, fStats.rangeTiles * cs);
-      const splitMult = Math.min(1.5, fStats.splitRatio + prismBonus);
-      const nextForks = new Set(ray.visitedForks);
-      nextForks.add(target.id);
+    } else if (target.type === 'spectrum') {
+      const sStats = target.getStats();
+      const sRad = target.angleDeg * DEG2RAD;
+      const nextSpectrums = new Set(ray.visitedSpectrums);
+      nextSpectrums.add(target.id);
 
       queue.push({
         ox: hitEntry.x,
         oy: hitEntry.y,
-        dx,
-        dy,
-        color: ray.color,
-        dps: ray.dps * splitMult,
+        dx: Math.cos(sRad),
+        dy: Math.sin(sRad),
+        color: 'prismatic',
+        dps: ray.dps * (sStats.mult + spectrumBonus),
         baseDps: ray.baseDps,
-        remainingRange: fRange,
+        remainingRange: Math.max(nextRange, sStats.rangeTiles * cs),
         depth: ray.depth + 1,
         bounces: ray.bounces,
-        widthScale: ray.widthScale * 0.94,
+        widthScale: Math.max(ray.widthScale, 1.28),
         pierceShield: ray.pierceShield,
-        amplified: ray.amplified,
+        amplified: true,
         sourceId: target.id,
-        visitedEdges: new Set(nextEdges),
+        visitedEdges: nextEdges,
         visitedAmps: new Set(ray.visitedAmps),
-        visitedForks: nextForks,
+        visitedSpectrums: nextSpectrums,
       });
-
-      if (beams.length + queue.length < MAX_ACTIVE_BEAMS) {
-        let fRad = target.angleDeg * DEG2RAD;
-        let fx = Math.cos(fRad);
-        let fy = Math.sin(fRad);
-        if (Math.abs(fx * dx + fy * dy) > 0.96) {
-          fRad += Math.PI * 0.5;
-          fx = Math.cos(fRad);
-          fy = Math.sin(fRad);
-        }
-        queue.push({
-          ox: hitEntry.x,
-          oy: hitEntry.y,
-          dx: fx,
-          dy: fy,
-          color: ray.color,
-          dps: ray.dps * splitMult,
-          baseDps: ray.baseDps,
-          remainingRange: fRange,
-          depth: ray.depth + 1,
-          bounces: ray.bounces + 1,
-          widthScale: ray.widthScale * 0.94,
-          pierceShield: ray.pierceShield,
-          amplified: ray.amplified,
-          sourceId: target.id,
-          visitedEdges: new Set(nextEdges),
-          visitedAmps: new Set(ray.visitedAmps),
-          visitedForks: nextForks,
-        });
-      }
     } else if (target.type === 'amp') {
       const aStats = target.getStats();
       const nextAmps = new Set(ray.visitedAmps);
@@ -378,34 +298,55 @@ export function computeBeams(towers, grid, options = {}) {
         sourceId: target.id,
         visitedEdges: nextEdges,
         visitedAmps: nextAmps,
-        visitedForks: new Set(ray.visitedForks),
+        visitedSpectrums: new Set(ray.visitedSpectrums),
       });
     }
   }
 
-  if (updateResonators && (resonatorTowers.length > 0 || turretTowers.length > 0)) {
-    const resRadius = cs * 0.42;
+  if (
+    updateResonators &&
+    (pulsarTowers.length > 0 || nexusTowers.length > 0 || turretTowers.length > 0)
+  ) {
+    const resRadius = cs * 0.44;
 
-    for (let i = 0; i < resonatorTowers.length; i++) {
-      const res = resonatorTowers[i];
+    for (let i = 0; i < pulsarTowers.length; i++) {
+      const pul = pulsarTowers[i];
       let hits = 0;
       let amplified = false;
       let multSum = 0;
 
       for (let b = 0; b < beams.length; b++) {
         const beam = beams[b];
-        if (segmentCircleIntersect(beam.x1, beam.y1, beam.x2, beam.y2, res.x, res.y, resRadius)) {
+        if (segmentCircleIntersect(beam.x1, beam.y1, beam.x2, beam.y2, pul.x, pul.y, resRadius)) {
           hits++;
-          if (beam.amplified || beam.bounces >= 2) {
+          if (beam.amplified || beam.bounces >= 1 || beam.color === 'prismatic') {
             amplified = true;
           }
           multSum += beam.multiplier;
         }
       }
 
-      res.tower.activeHitCount = hits;
-      res.tower.hasAmplifiedHit = amplified;
-      res.tower.avgHitMultiplier = hits > 0 ? multSum / hits : 1;
+      pul.tower.activeHitCount = hits;
+      pul.tower.hasAmplifiedHit = amplified;
+      pul.tower.avgHitMultiplier = hits > 0 ? multSum / hits : 1;
+    }
+
+    for (let i = 0; i < nexusTowers.length; i++) {
+      const nex = nexusTowers[i];
+      for (let b = 0; b < beams.length; b++) {
+        const beam = beams[b];
+        if (segmentCircleIntersect(beam.x1, beam.y1, beam.x2, beam.y2, nex.x, nex.y, resRadius)) {
+          nex.tower.nexusInputDps += beam.dps;
+          if (beam.color === 'prismatic') {
+            nex.tower.nexusColor = 'prismatic';
+          } else if (nex.tower.nexusColor === 'white' && beam.color !== 'white') {
+            nex.tower.nexusColor = beam.color;
+          }
+          if (beam.pierceShield) {
+            nex.tower.nexusPierce = true;
+          }
+        }
+      }
     }
 
     for (let i = 0; i < turretTowers.length; i++) {

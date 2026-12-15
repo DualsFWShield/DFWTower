@@ -4,11 +4,13 @@ import {
   CODEX_ENEMIES,
   GRID_COLS,
   GRID_ROWS,
+  MODULE_ORDER,
   OPTICS_ORDER,
   THEMES,
   TOWER_TYPES,
   TURRET_ORDER,
 } from '../core/config.js';
+import { getSuperWaveTheme, isSuperWave } from '../engine/waves.js';
 import { getDynamicTowerCost } from '../entities/tower.js';
 
 export class HUDController {
@@ -169,12 +171,11 @@ export class HUDController {
 
   _renderCodex(tab) {
     let html = '';
-    if (tab === 'optics' || tab === 'turret') {
-      const order = tab === 'optics' ? OPTICS_ORDER : TURRET_ORDER;
+    if (tab === 'optics' || tab === 'turret' || tab === 'module') {
+      const order = tab === 'optics' ? OPTICS_ORDER : tab === 'turret' ? TURRET_ORDER : MODULE_ORDER;
       html = order
         .map((key) => {
           const def = TOWER_TYPES[key];
-          const cdTxt = def.buildCooldown > 0 ? ` • CD ${def.buildCooldown}s` : '';
           return `
             <div class="codex-item">
               <div class="codex-item-head">
@@ -182,7 +183,7 @@ export class HUDController {
                 <span class="codex-item-tag">${def.role}</span>
               </div>
               <div class="codex-item-desc">${def.shortDesc}</div>
-              <div class="codex-item-sub"><strong>Usage :</strong> ${def.howToUse}${cdTxt}</div>
+              <div class="codex-item-sub"><strong>Usage :</strong> ${def.howToUse}</div>
               <div class="codex-item-sub"><strong>Synergie :</strong> ${def.synergy}</div>
             </div>
           `;
@@ -232,32 +233,55 @@ export class HUDController {
 
     const isWaveActive = state.phase === 'wave';
     const isEnded = state.phase === 'victory' || state.phase === 'gameover' || state.phase === 'perk';
+    const targetWave = isWaveActive ? state.wave : state.wave + 1;
+    const superActiveOrNext = isSuperWave(targetWave);
     this.elStartBtn.disabled = isWaveActive || isEnded;
+    this.elStartBtn.classList.toggle('is-super-wave', superActiveOrNext && !isEnded);
+
     if (isWaveActive) {
-      this.elStartLabel.textContent = `VAGUE ${waveStr}`;
+      if (superActiveOrNext) {
+        this.elStartLabel.textContent = `⚠ SUPER VAGUE ${waveStr}`;
+      } else {
+        this.elStartLabel.textContent = `VAGUE ${waveStr}`;
+      }
     } else if (state.wave === 0) {
       this.elStartLabel.textContent = 'START WAVE';
     } else {
       const nextWaveStr = String(state.wave + 1).padStart(2, '0');
-      this.elStartLabel.textContent = `VAGUE ${nextWaveStr} (+15⚡)`;
+      if (superActiveOrNext) {
+        const themeTitle = getSuperWaveTheme(targetWave);
+        this.elStartLabel.textContent = `⚠ SUPER ${nextWaveStr} (${themeTitle.split(' ')[0]})`;
+      } else {
+        this.elStartLabel.textContent = `VAGUE ${nextWaveStr} (+15⚡)`;
+      }
     }
 
-    // Boss Telemetry Bar (any of the 4 distinct bosses)
-    const boss = state.enemies.find((e) => e.isBoss && !e.dead);
-    if (boss) {
+    // Multi-Boss Telemetry Bar (aggregates all active bosses)
+    const bosses = state.enemies.filter((e) => e.isBoss && !e.dead);
+    if (bosses.length > 0) {
       this.elBossBar.classList.remove('is-hidden');
-      this.elBossName.textContent = boss.def.name.toUpperCase();
-      const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
+      const lead = bosses[0];
+      let sumHp = 0;
+      let sumMax = 0;
+      for (let bi = 0; bi < bosses.length; bi++) {
+        sumHp += bosses[bi].hp;
+        sumMax += bosses[bi].maxHp;
+      }
+      this.elBossName.textContent =
+        bosses.length > 1
+          ? `${lead.def.name.toUpperCase()} (+${bosses.length - 1})`
+          : lead.def.name.toUpperCase();
+      const pct = Math.max(0, Math.min(100, (sumHp / Math.max(1, sumMax)) * 100));
       this.elBossHpFill.style.width = `${pct.toFixed(1)}%`;
-      if (boss.hasChromaticShield && boss.resistColor) {
-        const rc = boss.resistColor;
+      if (lead.hasChromaticShield && lead.resistColor) {
+        const rc = lead.resistColor;
         this.elBossShield.textContent = `BOUCLIER: ${rc.toUpperCase()}`;
         this.elBossShield.style.color = BEAM_COLORS[rc]?.mid || '#FFFFFF';
-      } else if (boss.type === 'boss_emp') {
-        this.elBossShield.textContent = 'TEMPÊTE IEM';
+      } else if (lead.type === 'boss_emp') {
+        this.elBossShield.textContent = 'IEM ZONE';
         this.elBossShield.style.color = '#38BDF8';
       } else {
-        this.elBossShield.textContent = 'MORTIER SIÈGE';
+        this.elBossShield.textContent = bosses.length > 1 ? `ESCADRON ×${bosses.length}` : 'COMMANDANT';
         this.elBossShield.style.color = '#FB923C';
       }
     } else {
@@ -316,7 +340,12 @@ export class HUDController {
     if (state.pendingTouchCell && state.buildType && grid) {
       const def = TOWER_TYPES[state.buildType];
       const cost = getDynamicTowerCost(state.buildType, state.towers);
-      const valid = grid.canPlace(state.pendingTouchCell.col, state.pendingTouchCell.row, state.towers);
+      const valid = grid.canPlace(
+        state.pendingTouchCell.col,
+        state.pendingTouchCell.row,
+        state.towers,
+        state.buildType
+      );
       this.elTouchBar.classList.remove('is-hidden');
       this.elTouchRotate.style.display = def.rotatable ? '' : 'none';
       this.elTouchBuild.textContent = `✓ POSER • ${cost}`;

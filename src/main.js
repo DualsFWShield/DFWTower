@@ -19,7 +19,7 @@ import { Tower, getDynamicTowerCost, normalizeAngle } from './entities/tower.js'
 import { ParticleSystem } from './entities/particles.js';
 import { GameLoop } from './engine/gameLoop.js';
 import { computeBeams } from './engine/raycaster.js';
-import { WaveManager } from './engine/waves.js';
+import { WaveManager, getSuperWaveTheme, isSuperWave } from './engine/waves.js';
 import { SynthAudio } from './audio/synth.js';
 import { CanvasRenderer } from './render/canvas.js';
 import { HUDController } from './ui/hud.js';
@@ -54,7 +54,7 @@ function updateGhostPreview() {
     return;
   }
   const { col, row } = previewCell;
-  if (!grid.canPlace(col, row, state.towers)) {
+  if (!grid.canPlace(col, row, state.towers, state.buildType)) {
     state.ghostBeams = [];
     return;
   }
@@ -82,7 +82,7 @@ function refreshOpticsAndUI() {
 
 function placeTowerAt(col, row) {
   if (!state.buildType) return false;
-  if (!grid.canPlace(col, row, state.towers)) {
+  if (!grid.canPlace(col, row, state.towers, state.buildType)) {
     synth.playError();
     return false;
   }
@@ -119,10 +119,10 @@ function placeTowerAt(col, row) {
 
 function selectDockTab(tab) {
   synth.unlock();
-  if (tab !== 'optics' && tab !== 'turret') return;
+  if (tab !== 'optics' && tab !== 'turret' && tab !== 'module') return;
   state.dockTab = tab;
   if (state.buildType && TOWER_TYPES[state.buildType].category !== tab) {
-    state.buildType = tab === 'optics' ? 'emitter' : 'pulse';
+    state.buildType = tab === 'optics' ? 'emitter' : tab === 'turret' ? 'pulse' : 'beacon';
     state.placementAngle = TOWER_TYPES[state.buildType].defaultAngle;
     state.pendingTouchCell = null;
     updateGhostPreview();
@@ -216,7 +216,14 @@ function startWave() {
   }
   if (waveManager.startNextWave(state, grid)) {
     state.pendingTouchCell = null;
-    synth.playWaveStart();
+    if (isSuperWave(state.wave)) {
+      const themeName = getSuperWaveTheme(state.wave);
+      synth.playSuperWave();
+      renderer.addShake(5);
+      showToast(`⚠ SUPER VAGUE ${String(state.wave).padStart(2, '0')} — ${themeName} !`, 4.2);
+    } else {
+      synth.playWaveStart();
+    }
     saveRunState(state);
     state.hudDirty = true;
     hud.sync(state, particles, grid);
@@ -662,6 +669,14 @@ window.addEventListener('keydown', (ev) => {
     selectBuildType('nova');
   } else if (key === 'v') {
     selectBuildType('vortex');
+  } else if (key === 'b') {
+    selectBuildType('beacon');
+  } else if (key === 'j') {
+    selectBuildType('harvester');
+  } else if (key === 's') {
+    selectBuildType('stasis');
+  } else if (key === 'd') {
+    selectBuildType('mine');
   } else if (key === 'r') {
     rotateCurrent(ev.shiftKey ? -1 : 1);
   } else if (key === 'u') {

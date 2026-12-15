@@ -38,6 +38,11 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     firingFlash = 0,
     disabledTimer = 0,
     damageFlash = 0,
+    mineCooldown = 0,
+    mineStats = null,
+    pulsarBoostTimer = 0,
+    beaconMult = 1,
+    nexusInputDps = 0,
   } = options;
   const r = cs * 0.39;
   const rad = angleDeg * DEG2RAD;
@@ -64,9 +69,13 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.stroke();
   }
 
-  if (overcharged && !isGhost && disabledTimer <= 0) {
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.72)';
-    ctx.lineWidth = 1.8;
+  if ((overcharged || pulsarBoostTimer > 0 || beaconMult > 1.01) && !isGhost && disabledTimer <= 0) {
+    ctx.strokeStyle = overcharged
+      ? 'rgba(0, 240, 255, 0.72)'
+      : pulsarBoostTimer > 0
+        ? 'rgba(232, 121, 249, 0.72)'
+        : 'rgba(255, 214, 100, 0.45)';
+    ctx.lineWidth = overcharged ? 1.8 : 1.4;
     ctx.beginPath();
     ctx.arc(x, y, r * 1.12, 0, Math.PI * 2);
     ctx.stroke();
@@ -157,108 +166,77 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
     ctx.fill();
-  } else if (type === 'prism') {
-    ctx.fillStyle = 'rgba(18, 24, 36, 0.72)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = 1;
+  } else if (type === 'spectrum') {
+    // Spectrum Hyper-Beam Crystal Converter
+    ctx.fillStyle = 'rgba(18, 22, 38, 0.8)';
+    ctx.strokeStyle = 'rgba(232, 121, 249, 0.45)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(x, y, r * 0.82, 0, Math.PI * 2);
+    ctx.arc(x, y, r * 0.9, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     ctx.translate(x, y);
     ctx.rotate(rad);
 
-    const pr = r * 1.08;
-    const p1x = pr, p1y = 0;
-    const p2x = -pr * 0.72, p2y = -pr * 0.88;
-    const p3x = -pr * 0.72, p3y = pr * 0.88;
-
-    ctx.fillStyle = 'rgba(0, 240, 255, 0.24)';
-    ctx.beginPath();
-    ctx.moveTo(0, 0); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y);
-    ctx.closePath(); ctx.fill();
-
-    ctx.fillStyle = 'rgba(255, 42, 133, 0.22)';
-    ctx.beginPath();
-    ctx.moveTo(0, 0); ctx.lineTo(p1x, p1y); ctx.lineTo(p3x, p3y);
-    ctx.closePath(); ctx.fill();
-
-    ctx.fillStyle = 'rgba(255, 184, 0, 0.18)';
-    ctx.beginPath();
-    ctx.moveTo(0, 0); ctx.lineTo(p2x, p2y); ctx.lineTo(p3x, p3y);
-    ctx.closePath(); ctx.fill();
-
-    ctx.strokeStyle = '#E8F7FF';
-    ctx.lineWidth = 2;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.lineTo(p3x, p3y);
-    ctx.closePath();
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, 0); ctx.lineTo(p1x, p1y);
-    ctx.moveTo(0, 0); ctx.lineTo(p2x, p2y);
-    ctx.moveTo(0, 0); ctx.lineTo(p3x, p3y);
-    ctx.stroke();
-  } else if (type === 'fork') {
-    ctx.fillStyle = 'rgba(18, 24, 36, 0.75)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
+    const sGrad = ctx.createLinearGradient(-r, -r, r, r);
+    sGrad.addColorStop(0, 'rgba(0, 240, 255, 0.45)');
+    sGrad.addColorStop(0.5, 'rgba(255, 42, 133, 0.42)');
+    sGrad.addColorStop(1, 'rgba(255, 184, 0, 0.45)');
+    drawPolygon(ctx, 0, 0, r * 0.96, 6, 0);
+    ctx.fillStyle = sGrad;
     ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    ctx.translate(x, y);
-    ctx.rotate(rad);
-
-    const s = r * 0.76;
-    const cubeGrad = ctx.createLinearGradient(-s, -s, s, s);
-    cubeGrad.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
-    cubeGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.12)');
-    cubeGrad.addColorStop(1, 'rgba(167, 85, 255, 0.25)');
-    ctx.fillStyle = cubeGrad;
-    ctx.strokeStyle = '#D5EEFF';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(-s, -s, s * 2, s * 2, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.78, -s * 0.78);
-    ctx.lineTo(s * 0.78, s * 0.78);
-    ctx.stroke();
-
+    // Directional emission nozzle
     ctx.fillStyle = '#00F0FF';
     ctx.beginPath();
-    ctx.moveTo(r * 1.05, 0);
-    ctx.lineTo(r * 0.72, -r * 0.22);
-    ctx.lineTo(r * 0.72, r * 0.22);
+    ctx.moveTo(r * 1.12, 0);
+    ctx.lineTo(r * 0.68, -r * 0.28);
+    ctx.lineTo(r * 0.68, r * 0.28);
     ctx.closePath();
     ctx.fill();
-  } else if (type === 'resonator') {
+  } else if (type === 'nexus') {
+    // Nexus 360 Optical Relay
+    const nGrad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    nGrad.addColorStop(0, nexusInputDps > 0 ? '#164E63' : '#1E293B');
+    nGrad.addColorStop(1, theme.towerBase);
+    ctx.fillStyle = nGrad;
+    ctx.strokeStyle = nexusInputDps > 0 ? '#00F0FF' : '#94A3B8';
+    ctx.lineWidth = 1.6;
+    drawPolygon(ctx, x, y, r * 0.94, 4, Math.PI / 4);
+    ctx.fill();
+    ctx.stroke();
+
+    const rot = elapsedTime * (nexusInputDps > 0 ? 2.4 : 0.6);
+    ctx.strokeStyle = nexusInputDps > 0 ? '#E879F9' : 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.4;
+    drawPolygon(ctx, x, y, r * 0.56, 4, rot);
+    ctx.stroke();
+
+    ctx.fillStyle = nexusInputDps > 0 ? '#FFFFFF' : '#7DD3FC';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'pulsar') {
+    // Pulsar Nova Capacitor
     const resGrad = ctx.createRadialGradient(x - r * 0.2, y - r * 0.2, 2, x, y, r);
-    resGrad.addColorStop(0, '#222D40');
+    resGrad.addColorStop(0, '#2C1E4A');
     resGrad.addColorStop(1, theme.towerBase);
 
     ctx.fillStyle = resGrad;
-    ctx.strokeStyle = activeHitCount > 0 ? '#00F0FF' : theme.towerStroke;
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = activeHitCount > 0 ? '#E879F9' : theme.towerStroke;
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.arc(x, y, r * 0.96, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    const rot = elapsedTime * (activeHitCount >= 2 ? 1.8 : 0.45);
-    ctx.strokeStyle = activeHitCount > 0 ? 'rgba(0, 240, 255, 0.65)' : 'rgba(255, 255, 255, 0.28)';
-    ctx.lineWidth = 1.4;
+    const rot = elapsedTime * (activeHitCount >= 1 ? 2.0 : 0.45);
+    ctx.strokeStyle = activeHitCount > 0 ? 'rgba(0, 240, 255, 0.72)' : 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 1.5;
     for (let k = 0; k < 4; k++) {
       const a = rot + (k * Math.PI) / 2;
       ctx.beginPath();
@@ -268,15 +246,15 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
 
     if (charge > 0) {
       ctx.strokeStyle = '#00F0FF';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.1;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(x, y, r * 0.8, -Math.PI / 2, -Math.PI / 2 + (charge / 100) * Math.PI * 2);
+      ctx.arc(x, y, r * 0.82, -Math.PI / 2, -Math.PI / 2 + (charge / 100) * Math.PI * 2);
       ctx.stroke();
     }
 
-    const pulse = 0.24 + (activeHitCount > 0 ? 0.05 * Math.sin(elapsedTime * 8) : 0);
-    ctx.fillStyle = activeHitCount > 0 ? '#00F0FF' : '#8FA6C4';
+    const pulse = 0.26 + (activeHitCount > 0 ? 0.05 * Math.sin(elapsedTime * 8) : 0);
+    ctx.fillStyle = activeHitCount > 0 ? '#E879F9' : '#94A3B8';
     ctx.beginPath();
     ctx.arc(x, y, r * pulse, 0, Math.PI * 2);
     ctx.fill();
@@ -501,6 +479,89 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
     ctx.beginPath();
     ctx.arc(x, y, r * 0.26, 0, Math.PI * 2);
     ctx.fill();
+  } else if (type === 'beacon') {
+    // Overclock Beacon Module
+    const bGrad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    bGrad.addColorStop(0, '#422006');
+    bGrad.addColorStop(1, '#151209');
+    drawPolygon(ctx, x, y, r * 0.94, 6, Math.PI / 6);
+    ctx.fillStyle = bGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#FBBF24';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+
+    const p = 0.52 + 0.08 * Math.sin(elapsedTime * 3.5);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(x, y, r * p, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FEF3C7';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.26, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'harvester') {
+    // Flux & Overdrive Harvester Module
+    const hGrad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    hGrad.addColorStop(0, '#064E3B');
+    hGrad.addColorStop(1, '#081814');
+    drawPolygon(ctx, x, y, r * 0.94, 6, 0);
+    ctx.fillStyle = hGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#34D399';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+
+    ctx.strokeStyle = '#6EE7B7';
+    ctx.lineWidth = 1.3;
+    drawPolygon(ctx, x, y, r * 0.54, 3, elapsedTime * 0.9);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ECFDF5';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'stasis') {
+    // Flush Conduit Chrono Stasis Pad
+    ctx.fillStyle = 'rgba(6, 78, 109, 0.45)';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.6;
+    drawPolygon(ctx, x, y, r * 0.92, 4, Math.PI / 4);
+    ctx.fill();
+    ctx.stroke();
+
+    const pulseR = r * (0.45 + 0.1 * Math.sin(elapsedTime * 4));
+    ctx.strokeStyle = '#BAE6FD';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(x, y, pulseR, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (type === 'mine') {
+    // Flush Conduit Quantum Mine
+    const armed = mineCooldown <= 0;
+    ctx.fillStyle = armed ? 'rgba(136, 19, 55, 0.65)' : 'rgba(30, 41, 59, 0.55)';
+    ctx.strokeStyle = armed ? '#FF2A85' : '#64748B';
+    ctx.lineWidth = 1.7;
+    drawPolygon(ctx, x, y, r * 0.85, 8, Math.PI / 8);
+    ctx.fill();
+    ctx.stroke();
+
+    if (!armed && mineStats && mineStats.rearmTime > 0) {
+      const frac = Math.max(0, Math.min(1, 1 - mineCooldown / mineStats.rearmTime));
+      ctx.strokeStyle = '#FF2A85';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.65, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.stroke();
+    } else if (armed) {
+      const p = 0.26 + 0.08 * Math.sin(elapsedTime * 7);
+      ctx.fillStyle = '#FFB800';
+      ctx.beginPath();
+      ctx.arc(x, y, r * p, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore();
@@ -551,6 +612,14 @@ export function drawTowerShape(ctx, type, x, y, angleDeg, cs, theme, options = {
 
 function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
   if (!beams || beams.length === 0) return;
+  const PRISM_CYCLES = ['#00F0FF', '#FF2A85', '#FFB800'];
+  const getPalette = (b, idx) => {
+    if (b.color === 'prismatic') {
+      const col = PRISM_CYCLES[Math.floor(elapsedTime * 6 + idx) % PRISM_CYCLES.length];
+      return { core: '#FFFFFF', mid: col, glow: 'rgba(232, 121, 249, 0.92)' };
+    }
+    return BEAM_COLORS[b.color] || BEAM_COLORS.white;
+  };
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -560,7 +629,7 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
     ctx.setLineDash([7, 6]);
     for (let i = 0; i < beams.length; i++) {
       const b = beams[i];
-      const palette = BEAM_COLORS[b.color] || BEAM_COLORS.white;
+      const palette = getPalette(b, i);
       ctx.strokeStyle = palette.mid;
       ctx.globalAlpha = 0.4;
       ctx.lineWidth = 2.2 * (b.widthScale || 1);
@@ -576,7 +645,7 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
 
   for (let i = 0; i < beams.length; i++) {
     const b = beams[i];
-    const palette = BEAM_COLORS[b.color] || BEAM_COLORS.white;
+    const palette = getPalette(b, i);
     const w = b.widthScale || 1;
     ctx.strokeStyle = palette.glow;
     ctx.globalAlpha = 0.24;
@@ -589,7 +658,7 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
 
   for (let i = 0; i < beams.length; i++) {
     const b = beams[i];
-    const palette = BEAM_COLORS[b.color] || BEAM_COLORS.white;
+    const palette = getPalette(b, i);
     const w = b.widthScale || 1;
     ctx.strokeStyle = palette.mid;
     ctx.globalAlpha = 0.62;
@@ -602,7 +671,7 @@ function renderBeamsList(ctx, beams, isGhost, elapsedTime = 0) {
 
   for (let i = 0; i < beams.length; i++) {
     const b = beams[i];
-    const palette = BEAM_COLORS[b.color] || BEAM_COLORS.white;
+    const palette = getPalette(b, i);
     const w = b.widthScale || 1;
     ctx.strokeStyle = palette.core;
     ctx.globalAlpha = 0.96;
@@ -637,13 +706,52 @@ function renderTurretBeams(ctx, towers, grid) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
+  const cs = grid.cellSize;
 
   for (let i = 0; i < towers.length; i++) {
     const tw = towers[i];
+    const pos = grid.cellToWorld(tw.col, tw.row);
+
+    if (tw.type === 'beacon' && tw.disabledTimer <= 0) {
+      const rPx = tw.getStats().rangeTiles * cs;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.16)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, rPx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      continue;
+    }
+
+    if (tw.type === 'nexus' && tw.nexusBeams && tw.nexusBeams.length > 0) {
+      for (let bi = 0; bi < tw.nexusBeams.length; bi++) {
+        const nb = tw.nexusBeams[bi];
+        const col = nb.color === 'prismatic' ? '#E879F9' : BEAM_COLORS[nb.color]?.mid || '#00F0FF';
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.34;
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        ctx.lineTo(nb.x, nb.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        ctx.lineTo(nb.x, nb.y);
+        ctx.stroke();
+        drawStarFlare(ctx, nb.x, nb.y, 5.2, '#FFFFFF');
+      }
+      ctx.globalAlpha = 1;
+      continue;
+    }
+
     if (tw.type !== 'cryo' && tw.type !== 'solar') continue;
     if (tw.beamEndX === null || tw.beamEndY === null) continue;
 
-    const pos = grid.cellToWorld(tw.col, tw.row);
     const color = tw.type === 'cryo' ? '#00F0FF' : '#FFB800';
     const rampScale = tw.type === 'solar' ? 1 + (tw.rampTime / 3.0) * 1.1 : 1;
 
@@ -1046,7 +1154,11 @@ export function renderFX(ctx, grid, state, particles, theme) {
   }
 
   const activePreviewCell = state.pendingTouchCell || state.hoverCell;
-  if (activePreviewCell && state.buildType && grid.canPlace(activePreviewCell.col, activePreviewCell.row, state.towers)) {
+  if (
+    activePreviewCell &&
+    state.buildType &&
+    grid.canPlace(activePreviewCell.col, activePreviewCell.row, state.towers, state.buildType)
+  ) {
     const pos = grid.cellToWorld(activePreviewCell.col, activePreviewCell.row);
     drawTowerShape(ctx, state.buildType, pos.x, pos.y, state.placementAngle, grid.cellSize, theme, {
       isGhost: true,
@@ -1070,6 +1182,11 @@ export function renderFX(ctx, grid, state, particles, theme) {
       firingFlash: t.firingFlash,
       disabledTimer: t.disabledTimer,
       damageFlash: t.damageFlash,
+      mineCooldown: t.mineCooldown,
+      mineStats: t.type === 'mine' ? t.getStats() : null,
+      pulsarBoostTimer: t.pulsarBoostTimer,
+      beaconMult: t.beaconMult,
+      nexusInputDps: t.nexusInputDps,
     });
   }
 

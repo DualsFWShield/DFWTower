@@ -1,4 +1,4 @@
-import { GRID_COLS, GRID_ROWS, MAPS, MAP_ORDER } from './config.js';
+import { GRID_COLS, GRID_ROWS, MAPS, MAP_ORDER, TOWER_TYPES } from './config.js';
 
 export class Grid {
   constructor(mapId = MAP_ORDER[0]) {
@@ -253,9 +253,11 @@ export class Grid {
     return null;
   }
 
-  canPlace(col, row, towers) {
+  canPlace(col, row, towers, buildType = null) {
     if (!this.inBounds(col, row)) return false;
-    if (this.getCellType(col, row) !== 'empty') return false;
+    const def = buildType ? TOWER_TYPES[buildType] : null;
+    const requiredCell = def && def.placeOn === 'conduit' ? 'conduit' : 'empty';
+    if (this.getCellType(col, row) !== requiredCell) return false;
     return this.getTowerAt(col, row, towers) === null;
   }
 

@@ -27,20 +27,26 @@ export class Enemy {
     this.slowTimer = 0;
     this.cryoSlowTimer = 0;
     this.cryoSlowAmount = 0;
-    this.freezeBuild = 0; // 0..100
-    this.freezeTimer = 0; // >0 = frozen solid
+    this.freezeBuild = 0;
+    this.freezeTimer = 0;
     this.freezeCooldown = 0;
     this.vulnTimer = 0;
     this.ionVulnTimer = 0;
     this.burnTimer = 0;
     this.burnDps = 0;
 
-    // Wraith phase dash timer
+    // Special enemy & boss ability timers
     this.phaseTimer = 2.0 + Math.random() * 1.5;
     this.phaseFlash = 0;
+    this.attackTimer = 1.4 + Math.random() * 1.2;
+    this.medicTimer = 1.8 + Math.random() * 1.0;
+    this.spawnTimer = 4.5;
+    this.leechCooldown = 0;
 
-    // Boss chromatic immunity cycling
-    this.resistColor = type === 'boss' ? BOSS_RESIST_ORDER[0] : null;
+    // Boss chromatic immunity cycling (Prism-Boss & Singularity Overlord)
+    this.isBoss = Boolean(def.isBoss);
+    this.hasChromaticShield = type === 'boss' || type === 'boss_overlord';
+    this.resistColor = this.hasChromaticShield ? BOSS_RESIST_ORDER[0] : null;
     this.resistTimer = 0;
     this.resistIndex = 0;
 
@@ -115,7 +121,6 @@ export class Enemy {
 
     let mult = 1.0;
 
-    // Armor calculation (Amp pierces; Magenta weakens armor; Ion deals bonus vs armor)
     if (!pierceShield && this.armor > 0) {
       const effectiveArmor =
         this.vulnTimer > 0
@@ -136,8 +141,13 @@ export class Enemy {
       mult *= 1.25;
     }
 
-    // Boss chromatic immunity (reduces matching chromatic beam by 70% unless Amp-pierced)
-    if (this.type === 'boss' && color === this.resistColor && !pierceShield) {
+    // Leech resists un-amplified white beams
+    if (this.type === 'leech' && color === 'white' && !pierceShield) {
+      mult *= 0.6;
+    }
+
+    // Boss chromatic immunity
+    if (this.hasChromaticShield && color === this.resistColor && !pierceShield) {
       mult *= 0.3;
     }
 
@@ -170,10 +180,11 @@ export class Enemy {
 
     let frozeNow = false;
     if (this.freezeTimer <= 0 && this.freezeCooldown <= 0) {
-      this.freezeBuild += freezeGain * dt * (this.type === 'boss' ? 0.42 : 1.0);
+      const resist = this.isBoss ? 0.42 : this.type === 'juggernaut' ? 0.55 : 1.0;
+      this.freezeBuild += freezeGain * dt * resist;
       if (this.freezeBuild >= 100) {
         this.freezeBuild = 0;
-        this.freezeTimer = this.type === 'boss' ? 0.45 : 0.78;
+        this.freezeTimer = this.isBoss ? 0.45 : 0.78;
         this.freezeCooldown = 2.6;
         frozeNow = true;
         particles.spawnFloatingText(this.x, this.y - 14, 'GELÉ', '#7DD3FC');
@@ -183,9 +194,9 @@ export class Enemy {
   }
 
   applyKnockback(distPx) {
-    const scale = this.type === 'boss' ? 0.5 : 1.0;
+    const scale = this.isBoss ? 0.35 : this.type === 'juggernaut' ? 0.25 : 1.0;
     this.distance = Math.max(0, this.distance - distPx * scale);
-    if (this.type === 'wraith') {
+    if (this.type === 'wraith' || this.type === 'boss_overlord') {
       this.phaseTimer = Math.max(this.phaseTimer, 2.5);
     }
   }
@@ -195,7 +206,7 @@ export class Enemy {
 
     const isFrozen = this.freezeTimer > 0;
     if (!isFrozen) {
-      this.spinAngle += dt * (this.type === 'boss' ? 0.9 : 1.75);
+      this.spinAngle += dt * (this.isBoss ? 0.9 : 1.75);
     }
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 4.5);
     if (this.phaseFlash > 0) this.phaseFlash = Math.max(0, this.phaseFlash - dt * 3.0);
@@ -209,10 +220,12 @@ export class Enemy {
     if (this.freezeCooldown > 0) this.freezeCooldown = Math.max(0, this.freezeCooldown - dt);
     if (this.vulnTimer > 0) this.vulnTimer = Math.max(0, this.vulnTimer - dt);
     if (this.ionVulnTimer > 0) this.ionVulnTimer = Math.max(0, this.ionVulnTimer - dt);
+    if (this.leechCooldown > 0) this.leechCooldown = Math.max(0, this.leechCooldown - dt);
 
     if (this.burnTimer > 0) {
       this.burnTimer = Math.max(0, this.burnTimer - dt);
-      const vulnMult = (this.vulnTimer > 0 ? 1 + CHROMATIC_EFFECTS.magenta.vulnBonus : 1) *
+      const vulnMult =
+        (this.vulnTimer > 0 ? 1 + CHROMATIC_EFFECTS.magenta.vulnBonus : 1) *
         (this.ionVulnTimer > 0 ? 1.25 : 1);
       const burnDmg = this.burnDps * dt * vulnMult;
       this.hp -= burnDmg;
@@ -227,18 +240,23 @@ export class Enemy {
       }
     }
 
-    // Wraith periodic short phase blink (blocked while slowed/frozen)
-    if (this.type === 'wraith' && this.slowTimer <= 0 && this.cryoSlowTimer <= 0 && !isFrozen) {
+    // Wraith / Singularity Overlord phase blink (blocked while chilled/frozen)
+    if (
+      (this.type === 'wraith' || this.type === 'boss_overlord') &&
+      this.slowTimer <= 0 &&
+      this.cryoSlowTimer <= 0 &&
+      !isFrozen
+    ) {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
-        this.phaseTimer = 4.6;
+        this.phaseTimer = this.type === 'boss_overlord' ? 5.8 : 4.6;
         this.phaseFlash = 1;
-        this.distance += grid.cellSize * 1.15;
+        this.distance += grid.cellSize * (this.type === 'boss_overlord' ? 0.85 : 1.15);
         particles.spawnBurst(this.x, this.y, '#38BDF8', 7, 0.7);
       }
     }
 
-    if (this.type === 'boss') {
+    if (this.hasChromaticShield) {
       this.resistTimer += dt;
       if (this.resistTimer >= 6.0) {
         this.resistTimer -= 6.0;
@@ -247,7 +265,6 @@ export class Enemy {
       }
     }
 
-    // Batched floating damage numbers
     this.damagePopupTimer += dt;
     if (this.damagePopupTimer >= 0.34 && this.damagePopupAccum >= 1) {
       const val = Math.round(this.damagePopupAccum);

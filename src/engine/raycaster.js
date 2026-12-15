@@ -55,8 +55,8 @@ function clipRayToBounds(ox, oy, dx, dy, maxDist, bounds) {
 }
 
 /**
- * Traces all optical beams across emitters, mirrors, prisms, forks, and amps,
- * and measures beam intersections against resonators & overchargeable laser turrets.
+ * Traces all optical beams across active (non-EMP-disabled) emitters, mirrors,
+ * prisms, forks, and amps, and measures beam intersections against resonators & turrets.
  */
 export function computeBeams(towers, grid, options = {}) {
   const { updateResonators = true, state = null } = options;
@@ -86,21 +86,23 @@ export function computeBeams(towers, grid, options = {}) {
 
   for (let i = 0; i < towers.length; i++) {
     const t = towers[i];
+    const isDisabled = t.disabledTimer > 0;
     const pos = grid.cellToWorld(t.col, t.row);
     const entry = { tower: t, x: pos.x, y: pos.y };
+
     if (t.type === 'emitter') {
-      emitters.push(entry);
+      if (!isDisabled) emitters.push(entry);
     } else if (t.type === 'mirror' || t.type === 'prism' || t.type === 'fork' || t.type === 'amp') {
-      opticalTowers.push(entry);
+      if (!isDisabled) opticalTowers.push(entry);
     } else if (t.type === 'resonator') {
-      resonatorTowers.push(entry);
+      if (!isDisabled) resonatorTowers.push(entry);
       if (updateResonators) {
         t.activeHitCount = 0;
         t.hasAmplifiedHit = false;
         t.avgHitMultiplier = 1;
       }
     } else if (t.isTurret) {
-      turretTowers.push(entry);
+      if (!isDisabled) turretTowers.push(entry);
       if (updateResonators) {
         t.overcharged = false;
       }
@@ -244,7 +246,7 @@ export function computeBeams(towers, grid, options = {}) {
     } else if (target.type === 'prism') {
       const pStats = target.getStats();
       const pRange = Math.max(nextRange, pStats.rangeTiles * cs);
-      const splitMult = Math.min(1.25, pStats.splitRatio + prismBonus);
+      const splitMult = Math.min(1.5, pStats.splitRatio + prismBonus);
 
       if (ray.color === 'white') {
         const splits = [
@@ -284,7 +286,7 @@ export function computeBeams(towers, grid, options = {}) {
           dx: Math.cos(pRad),
           dy: Math.sin(pRad),
           color: ray.color,
-          dps: ray.dps * Math.min(1.1, splitMult + 0.2),
+          dps: ray.dps * Math.min(1.35, splitMult + 0.15),
           baseDps: ray.baseDps,
           remainingRange: pRange,
           depth: ray.depth + 1,
@@ -301,7 +303,7 @@ export function computeBeams(towers, grid, options = {}) {
     } else if (target.type === 'fork') {
       const fStats = target.getStats();
       const fRange = Math.max(nextRange, fStats.rangeTiles * cs);
-      const splitMult = Math.min(1.25, fStats.splitRatio + prismBonus);
+      const splitMult = Math.min(1.5, fStats.splitRatio + prismBonus);
       const nextForks = new Set(ray.visitedForks);
       nextForks.add(target.id);
 
@@ -381,7 +383,6 @@ export function computeBeams(towers, grid, options = {}) {
     }
   }
 
-  // Evaluate beams intersecting Resonators and Laser Turrets (optical synergy!)
   if (updateResonators && (resonatorTowers.length > 0 || turretTowers.length > 0)) {
     const resRadius = cs * 0.42;
 

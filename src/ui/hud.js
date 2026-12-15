@@ -9,6 +9,7 @@ import {
   TOWER_TYPES,
   TURRET_ORDER,
 } from '../core/config.js';
+import { getDynamicTowerCost } from '../entities/tower.js';
 
 export class HUDController {
   constructor(callbacks) {
@@ -21,6 +22,7 @@ export class HUDController {
     this.elStartLabel = document.getElementById('btn-start-wave-label');
 
     this.elBossBar = document.getElementById('boss-bar');
+    this.elBossName = document.getElementById('boss-name');
     this.elBossHpFill = document.getElementById('boss-hp-fill');
     this.elBossShield = document.getElementById('boss-shield-pill');
 
@@ -33,6 +35,7 @@ export class HUDController {
     this.elOverdriveBtn = document.getElementById('btn-overdrive');
     this.elOverdriveFill = document.getElementById('overdrive-fill');
     this.elOverdriveLabel = document.getElementById('overdrive-label');
+    this.elRepairAllBtn = document.getElementById('btn-repair-all');
     this.elCodexBtn = document.getElementById('btn-codex');
     this.elRecenterBtn = document.getElementById('btn-recenter');
     this.elMuteBtn = document.getElementById('btn-mute');
@@ -41,12 +44,10 @@ export class HUDController {
     this.elThemeBtn = document.getElementById('btn-theme');
     this.elThemeLabel = document.getElementById('theme-label');
 
-    // Mobile Camera Pill
     this.elCamIn = document.getElementById('btn-cam-in');
     this.elCamOut = document.getElementById('btn-cam-out');
     this.elCamFit = document.getElementById('btn-cam-fit');
 
-    // Lab Menu
     this.elLabBtn = document.getElementById('btn-lab-menu');
     this.elLabMenu = document.getElementById('lab-menu');
     this.elLabClose = document.getElementById('btn-lab-close');
@@ -61,13 +62,11 @@ export class HUDController {
     this.mapButtons = Array.from(document.querySelectorAll('[data-map]'));
     this.diffButtons = Array.from(document.querySelectorAll('[data-diff]'));
 
-    // Touch Confirm Bar
     this.elTouchBar = document.getElementById('touch-confirm-bar');
     this.elTouchRotate = document.getElementById('btn-touch-rotate');
     this.elTouchBuild = document.getElementById('btn-touch-build');
     this.elTouchCancel = document.getElementById('btn-touch-cancel');
 
-    // Build Info Strip & 2-Tab Dock
     this.elBuildInfo = document.getElementById('build-info-bar');
     this.elBuildName = document.getElementById('build-info-name');
     this.elBuildRole = document.getElementById('build-info-role');
@@ -78,19 +77,16 @@ export class HUDController {
     this.dockButtons = Array.from(document.querySelectorAll('.dock-item[data-tower]'));
     this.elTelemetry = document.getElementById('hud-telemetry-text');
 
-    // Codex Modal
     this.elCodexModal = document.getElementById('codex-modal');
     this.elCodexClose = document.getElementById('btn-codex-close');
     this.codexTabButtons = Array.from(document.querySelectorAll('[data-codex-tab]'));
     this.elCodexBody = document.getElementById('codex-body');
     this._lastCodexTab = '';
 
-    // Perk Modal
     this.elPerkModal = document.getElementById('perk-modal');
     this.elPerkCards = document.getElementById('perk-cards');
     this._renderedPerkSig = '';
 
-    // End Modal
     this.elModal = document.getElementById('end-modal');
     this.elModalBadge = document.getElementById('modal-badge');
     this.elModalTitle = document.getElementById('modal-title');
@@ -118,6 +114,7 @@ export class HUDController {
 
     this.elPauseBtn.addEventListener('click', () => this.callbacks.onTogglePause());
     this.elOverdriveBtn.addEventListener('click', () => this.callbacks.onActivateOverdrive());
+    this.elRepairAllBtn.addEventListener('click', () => this.callbacks.onRepairAll());
     this.elCodexBtn.addEventListener('click', () => this.callbacks.onToggleCodex());
     this.elRecenterBtn.addEventListener('click', () => this.callbacks.onRecenterCamera());
     this.elMuteBtn.addEventListener('click', () => this.callbacks.onToggleMute());
@@ -179,6 +176,7 @@ export class HUDController {
       html = order
         .map((key) => {
           const def = TOWER_TYPES[key];
+          const cdTxt = def.buildCooldown > 0 ? ` • CD ${def.buildCooldown}s` : '';
           return `
             <div class="codex-item">
               <div class="codex-item-head">
@@ -186,7 +184,7 @@ export class HUDController {
                 <span class="codex-item-tag">${def.role}</span>
               </div>
               <div class="codex-item-desc">${def.shortDesc}</div>
-              <div class="codex-item-sub"><strong>Usage :</strong> ${def.howToUse}</div>
+              <div class="codex-item-sub"><strong>Usage :</strong> ${def.howToUse}${cdTxt}</div>
               <div class="codex-item-sub"><strong>Synergie :</strong> ${def.synergy}</div>
             </div>
           `;
@@ -246,20 +244,28 @@ export class HUDController {
       this.elStartLabel.textContent = `VAGUE ${nextWaveStr} (+15⚡)`;
     }
 
-    // Boss Bar
-    const boss = state.enemies.find((e) => e.type === 'boss' && !e.dead);
+    // Boss Telemetry Bar (any of the 4 distinct bosses)
+    const boss = state.enemies.find((e) => e.isBoss && !e.dead);
     if (boss) {
       this.elBossBar.classList.remove('is-hidden');
+      this.elBossName.textContent = boss.def.name.toUpperCase();
       const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
       this.elBossHpFill.style.width = `${pct.toFixed(1)}%`;
-      const rc = boss.resistColor || 'cyan';
-      this.elBossShield.textContent = `BOUCLIER: ${rc.toUpperCase()}`;
-      this.elBossShield.style.color = BEAM_COLORS[rc]?.mid || '#FFFFFF';
+      if (boss.hasChromaticShield && boss.resistColor) {
+        const rc = boss.resistColor;
+        this.elBossShield.textContent = `BOUCLIER: ${rc.toUpperCase()}`;
+        this.elBossShield.style.color = BEAM_COLORS[rc]?.mid || '#FFFFFF';
+      } else if (boss.type === 'boss_emp') {
+        this.elBossShield.textContent = 'TEMPÊTE IEM';
+        this.elBossShield.style.color = '#38BDF8';
+      } else {
+        this.elBossShield.textContent = 'MORTIER SIÈGE';
+        this.elBossShield.style.color = '#FB923C';
+      }
     } else {
       this.elBossBar.classList.add('is-hidden');
     }
 
-    // Toast Banner
     if (state.toastTimer > 0 && state.toastText) {
       this.elToast.classList.remove('is-hidden');
       this.elToastText.textContent = state.toastText;
@@ -268,18 +274,45 @@ export class HUDController {
       this.elToast.classList.add('is-hidden');
     }
 
-    // Overdrive Button
+    // Overdrive Button + Cooldown
     if (state.overdriveTimer > 0) {
       this.elOverdriveBtn.classList.add('is-active-surge');
       this.elOverdriveBtn.classList.remove('is-ready');
       this.elOverdriveFill.style.width = `${((state.overdriveTimer / 5.5) * 100).toFixed(0)}%`;
       this.elOverdriveLabel.textContent = `SURGE ${state.overdriveTimer.toFixed(1)}s`;
+    } else if (state.overdriveCooldown > 0) {
+      this.elOverdriveBtn.classList.remove('is-active-surge', 'is-ready');
+      this.elOverdriveFill.style.width = '0%';
+      this.elOverdriveLabel.textContent = `CD ${Math.ceil(state.overdriveCooldown)}s`;
     } else {
       this.elOverdriveBtn.classList.remove('is-active-surge');
       const ready = state.overdrive >= 100;
       this.elOverdriveBtn.classList.toggle('is-ready', ready);
       this.elOverdriveFill.style.width = `${Math.round(state.overdrive)}%`;
       this.elOverdriveLabel.textContent = ready ? '⚡ OVERDRIVE' : `⚡ ${Math.round(state.overdrive)}%`;
+    }
+
+    // Repair All Button (shows when towers are damaged or cooling down)
+    let totalRepairCost = 0;
+    let damagedCount = 0;
+    for (let i = 0; i < state.towers.length; i++) {
+      const rc = state.towers[i].getRepairCost();
+      if (rc > 0) {
+        damagedCount++;
+        totalRepairCost += rc;
+      }
+    }
+    if (damagedCount > 0 || state.repairCooldown > 0) {
+      this.elRepairAllBtn.classList.remove('is-hidden');
+      if (state.repairCooldown > 0) {
+        this.elRepairAllBtn.textContent = `🔧 ${state.repairCooldown.toFixed(0)}s`;
+        this.elRepairAllBtn.disabled = true;
+      } else {
+        this.elRepairAllBtn.textContent = `🔧 ${totalRepairCost}⚡`;
+        this.elRepairAllBtn.disabled = state.flux < totalRepairCost || damagedCount === 0;
+      }
+    } else {
+      this.elRepairAllBtn.classList.add('is-hidden');
     }
 
     this.speedButtons.forEach((btn) => {
@@ -307,20 +340,24 @@ export class HUDController {
     // Touch Confirmation Bar
     if (state.pendingTouchCell && state.buildType && grid) {
       const def = TOWER_TYPES[state.buildType];
+      const cost = getDynamicTowerCost(state.buildType, state.towers);
+      const cd = state.buildCooldowns[state.buildType] || 0;
       const valid = grid.canPlace(state.pendingTouchCell.col, state.pendingTouchCell.row, state.towers);
       this.elTouchBar.classList.remove('is-hidden');
       this.elTouchRotate.style.display = def.rotatable ? '' : 'none';
-      this.elTouchBuild.textContent = `✓ POSER • ${def.cost}`;
-      this.elTouchBuild.disabled = !valid || state.flux < def.cost;
+      this.elTouchBuild.textContent = cd > 0 ? `⏳ ${cd.toFixed(1)}s` : `✓ POSER • ${cost}`;
+      this.elTouchBuild.disabled = !valid || state.flux < cost || cd > 0;
     } else {
       this.elTouchBar.classList.add('is-hidden');
     }
 
-    // Live Build Info Strip
+    // Live Build Info Strip (with dynamic escalated cost)
     if (state.buildType && TOWER_TYPES[state.buildType] && state.selectedTowerId === null) {
       const def = TOWER_TYPES[state.buildType];
+      const cost = getDynamicTowerCost(state.buildType, state.towers);
+      const cd = state.buildCooldowns[state.buildType] || 0;
       this.elBuildInfo.classList.remove('is-hidden');
-      this.elBuildName.textContent = `${def.name} (${def.cost}⚡)`;
+      this.elBuildName.textContent = `${def.name} (${cost}⚡${cd > 0 ? ` • ${cd.toFixed(1)}s` : ''})`;
       this.elBuildRole.textContent = def.role;
       this.elBuildDesc.textContent = def.shortDesc;
       this.elBuildTip.textContent = `Usage : ${def.howToUse}`;
@@ -328,17 +365,27 @@ export class HUDController {
       this.elBuildInfo.classList.add('is-hidden');
     }
 
-    // 2-Tab Dock filtering
+    // 2-Tab Dock with dynamic escalated cost & cooldown overlay
     this.dockTabButtons.forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.dockTab === state.dockTab);
     });
     this.dockButtons.forEach((btn) => {
       const type = btn.dataset.tower;
       const cat = btn.dataset.cat;
-      const cost = TOWER_TYPES[type].cost;
+      const cost = getDynamicTowerCost(type, state.towers);
+      const cd = state.buildCooldowns[type] || 0;
+      const costEl = btn.querySelector('.dock-cost');
+      if (costEl) costEl.textContent = String(cost);
+
       btn.classList.toggle('is-hidden', cat !== state.dockTab);
       btn.classList.toggle('is-selected', state.buildType === type);
       btn.classList.toggle('is-unaffordable', state.flux < cost);
+      btn.classList.toggle('is-cooldown', cd > 0);
+      if (cd > 0) {
+        btn.setAttribute('data-cd', `${cd.toFixed(1)}s`);
+      } else {
+        btn.removeAttribute('data-cd');
+      }
     });
 
     // Codex Modal

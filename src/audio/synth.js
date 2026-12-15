@@ -242,6 +242,24 @@ export class SynthAudio {
     this.triggerHaptic('error');
   }
 
+  playEmpHit() {
+    this._tone({ freq: 520, endFreq: 90, type: 'sawtooth', duration: 0.18, gain: 0.11 });
+    this._tone({ freq: 1200, endFreq: 240, type: 'square', duration: 0.1, gain: 0.05 });
+    this.triggerHaptic('warning', 180);
+  }
+
+  playTowerDestroyed() {
+    this._tone({ freq: 135, endFreq: 34, type: 'sawtooth', duration: 0.34, gain: 0.24 });
+    this._tone({ freq: 240, endFreq: 55, type: 'triangle', duration: 0.25, gain: 0.14, delay: 0.04 });
+    this.triggerHaptic('heavy_click', 150);
+  }
+
+  playRepair() {
+    this._tone({ freq: 440, type: 'triangle', duration: 0.09, gain: 0.12 });
+    this._tone({ freq: 659.25, type: 'sine', duration: 0.14, gain: 0.13, delay: 0.05 });
+    this.triggerHaptic('success');
+  }
+
   playVictory() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, idx) => {

@@ -57,12 +57,11 @@ export function saveSettings(state) {
 }
 
 export function serializeRun(state) {
-  // If closed mid-wave, resume cleanly right before that wave begins
   const resumeWave = state.phase === 'wave' ? Math.max(0, state.wave - 1) : state.wave;
   const resumePhase = state.phase === 'perk' ? 'perk' : 'ready';
 
   return {
-    version: 1,
+    version: 2,
     mapId: state.mapId,
     difficultyId: state.difficultyId,
     flux: Math.floor(state.flux),
@@ -84,6 +83,7 @@ export function serializeRun(state) {
       angleDeg: t.angleDeg,
       level: t.level,
       totalInvested: t.totalInvested,
+      hp: Math.round(t.hp),
     })),
     savedAt: Date.now(),
   };
@@ -135,6 +135,9 @@ export function applySavedRunToState(state, saved) {
   state.kills = Number.isFinite(saved.kills) ? saved.kills : 0;
   state.overdrive = Number.isFinite(saved.overdrive) ? saved.overdrive : 0;
   state.overdriveTimer = 0;
+  state.overdriveCooldown = 0;
+  state.repairCooldown = 0;
+  state.buildCooldowns = {};
   state.perks = saved.perks && typeof saved.perks === 'object' ? { ...saved.perks } : {};
   state.pendingPerkChoices = state.phase === 'perk' ? saved.pendingPerkChoices : null;
 
@@ -149,7 +152,9 @@ export function applySavedRunToState(state, saved) {
       row: rawT.row,
       angleDeg: rawT.angleDeg,
     });
-    tw.level = Math.max(1, Math.min(3, rawT.level || 1));
+    tw.level = Math.max(1, Math.min(5, rawT.level || 1));
+    tw.maxHp = tw.computeMaxHp();
+    tw.hp = Number.isFinite(rawT.hp) ? Math.max(1, Math.min(tw.maxHp, rawT.hp)) : tw.maxHp;
     if (Number.isFinite(rawT.totalInvested)) {
       tw.totalInvested = rawT.totalInvested;
     }
@@ -178,14 +183,14 @@ export function createInitialState(mapId = MAP_ORDER[0], difficultyId = 'standar
     maxWaves: MAX_WAVES,
     endless: false,
     autoWave: Boolean(settings.autoWave),
-    phase: 'ready', // 'ready' | 'wave' | 'perk' | 'victory' | 'gameover'
+    phase: 'ready',
     speed: 1,
     paused: false,
     theme: THEME_ORDER.includes(settings.theme) ? settings.theme : THEME_ORDER[0],
     muted: Boolean(settings.muted),
     hapticsEnabled: settings.hapticsEnabled !== undefined ? Boolean(settings.hapticsEnabled) : true,
 
-    dockTab: 'optics', // 'optics' | 'turret'
+    dockTab: 'optics',
     codexOpen: false,
     codexTab: 'optics',
 
@@ -195,8 +200,11 @@ export function createInitialState(mapId = MAP_ORDER[0], difficultyId = 'standar
     ghostBeams: [],
     beamHits: [],
 
+    buildCooldowns: {},
     overdrive: 0,
     overdriveTimer: 0,
+    overdriveCooldown: 0,
+    repairCooldown: 0,
 
     perks: {},
     pendingPerkChoices: null,

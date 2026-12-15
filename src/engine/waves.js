@@ -1,6 +1,8 @@
 import { DIFFICULTIES, MAX_WAVES, PERK_POOL, PERK_WAVES } from '../core/config.js';
 import { Enemy } from '../entities/enemy.js';
 
+const BOSS_ROTATION = ['boss', 'boss_emp', 'boss_titan', 'boss_overlord'];
+
 export function getActiveLanesForWave(waveNumber, laneCount) {
   const count = Math.max(1, laneCount);
   if (waveNumber <= 1) return [0];
@@ -49,46 +51,79 @@ export function buildWaveQueue(waveNumber, laneCount = 4, difficultyId = 'standa
   };
 
   if (waveNumber === 1) {
-    // Gentle single-lane introduction
-    pushGroup(7, 'swarmer', 1.05, 0.72);
+    pushGroup(7, 'swarmer', 1.0, 0.78);
   } else if (waveNumber === 2) {
-    pushGroup(10, 'swarmer', 0.88, 0.82);
+    pushGroup(10, 'swarmer', 0.85, 0.88);
   } else if (waveNumber === 3) {
-    pushGroup(8, 'swarmer', 0.78, 0.88);
-    cursor += 0.6;
-    pushGroup(2, 'aegis', 1.5, 0.85, 1, 1);
+    pushGroup(8, 'swarmer', 0.75, 0.96);
+    cursor += 0.5;
+    pushGroup(3, 'aegis', 1.4, 0.95, 1, 1);
   } else if (waveNumber === 4) {
-    pushGroup(9, 'swarmer', 0.7, 0.94);
-    pushGroup(3, 'splitter', 1.25, 0.9, 1, 2);
+    pushGroup(9, 'swarmer', 0.68, 1.02);
+    pushGroup(4, 'splitter', 1.15, 1.02, 1, 2);
   } else {
-    const hpScale = 0.92 + (waveNumber - 1) * 0.14 + Math.max(0, waveNumber - 14) * 0.08;
-    const speedScale = Math.min(1.36, 1 + Math.max(0, waveNumber - 10) * 0.013);
-    const swarmerCount = Math.min(26, 7 + Math.floor(waveNumber * 0.75));
-    const aegisCount = Math.min(12, 2 + Math.floor(waveNumber * 0.36));
-    const splitterCount = Math.min(12, 2 + Math.floor(waveNumber * 0.32));
+    // True exponential curve for 40-wave campaign & Endless
+    const expScale = Math.pow(1.135, waveNumber - 4);
+    const speedScale = Math.min(1.42, 1 + Math.max(0, waveNumber - 8) * 0.012);
 
-    pushGroup(swarmerCount, 'swarmer', Math.max(0.34, 0.74 - waveNumber * 0.014), hpScale, speedScale, waveNumber);
-    cursor += 0.45;
-    pushGroup(aegisCount, 'aegis', Math.max(0.78, 1.28 - waveNumber * 0.015), hpScale, speedScale, waveNumber + 1);
-    cursor += 0.35;
-    pushGroup(splitterCount, 'splitter', Math.max(0.68, 1.18 - waveNumber * 0.014), hpScale, speedScale, waveNumber + 2);
+    const swarmerCount = Math.min(28, 7 + Math.floor(waveNumber * 0.65));
+    const aegisCount = Math.min(14, 2 + Math.floor(waveNumber * 0.32));
+    const splitterCount = Math.min(12, 2 + Math.floor(waveNumber * 0.28));
+
+    pushGroup(swarmerCount, 'swarmer', Math.max(0.28, 0.7 - waveNumber * 0.011), expScale, speedScale, waveNumber);
+    cursor += 0.4;
+    pushGroup(aegisCount, 'aegis', Math.max(0.62, 1.2 - waveNumber * 0.012), expScale, speedScale, waveNumber + 1);
+    cursor += 0.3;
+    pushGroup(splitterCount, 'splitter', Math.max(0.58, 1.12 - waveNumber * 0.011), expScale, speedScale, waveNumber + 2);
 
     if (waveNumber >= 6) {
-      const wraithCount = Math.min(10, 1 + Math.floor((waveNumber - 4) * 0.35));
+      const wraithCount = Math.min(10, 1 + Math.floor((waveNumber - 4) * 0.3));
+      cursor += 0.3;
+      pushGroup(wraithCount, 'wraith', 0.88, expScale, speedScale, waveNumber + 1);
+    }
+
+    if (waveNumber >= 7) {
+      const disruptorCount = Math.min(8, 1 + Math.floor((waveNumber - 5) * 0.22));
       cursor += 0.35;
-      pushGroup(wraithCount, 'wraith', 0.95, hpScale, speedScale, waveNumber + 1);
+      pushGroup(disruptorCount, 'disruptor', 1.1, expScale, speedScale, waveNumber + 2);
     }
 
     if (waveNumber >= 8) {
-      const droneCount = Math.min(8, 1 + Math.floor((waveNumber - 6) * 0.3));
+      const droneCount = Math.min(10, 1 + Math.floor((waveNumber - 6) * 0.25));
+      cursor += 0.3;
+      pushGroup(droneCount, 'mirror_drone', 0.95, expScale, speedScale, waveNumber + 3);
+    }
+
+    if (waveNumber >= 11) {
+      const ravagerCount = Math.min(8, 1 + Math.floor((waveNumber - 9) * 0.22));
       cursor += 0.35;
-      pushGroup(droneCount, 'mirror_drone', 1.05, hpScale, speedScale, waveNumber + 3);
+      pushGroup(ravagerCount, 'ravager', 1.15, expScale, speedScale, waveNumber);
+    }
+
+    if (waveNumber >= 14) {
+      const leechCount = Math.min(9, 1 + Math.floor((waveNumber - 12) * 0.24));
+      cursor += 0.3;
+      pushGroup(leechCount, 'leech', 0.82, expScale, speedScale, waveNumber + 1);
+    }
+
+    if (waveNumber >= 16) {
+      const medicCount = Math.min(6, 1 + Math.floor((waveNumber - 14) * 0.16));
+      cursor += 0.3;
+      pushGroup(medicCount, 'medic', 1.25, expScale, speedScale, waveNumber + 2);
+    }
+
+    if (waveNumber >= 22) {
+      const juggCount = Math.min(6, 1 + Math.floor((waveNumber - 20) * 0.2));
+      cursor += 0.4;
+      pushGroup(juggCount, 'juggernaut', 1.5, expScale, speedScale, waveNumber + 3);
     }
 
     if (waveNumber % 5 === 0) {
-      const bossCount = waveNumber > MAX_WAVES ? 1 + Math.floor((waveNumber - MAX_WAVES) / 10) : 1;
+      const bossSlot = (Math.floor(waveNumber / 5) - 1) % BOSS_ROTATION.length;
+      const bossType = BOSS_ROTATION[bossSlot];
+      const bossCount = waveNumber > MAX_WAVES ? 1 + Math.floor((waveNumber - MAX_WAVES) / 15) : 1;
       cursor += 0.85;
-      pushGroup(bossCount, 'boss', 2.2, hpScale * 1.08, Math.min(1.18, speedScale), waveNumber);
+      pushGroup(bossCount, bossType, 2.5, expScale * 1.15, Math.min(1.16, speedScale), waveNumber);
     }
   }
 
@@ -136,12 +171,23 @@ export class WaveManager {
       state.enemies.push(enemy);
     }
 
-    // Check wave completion
     if (this.queue.length === 0 && state.enemies.length === 0) {
-      const bonus = 35 + state.wave * 7;
+      const bonus = 25 + state.wave * 4;
       const diff = DIFFICULTIES[state.difficultyId] || DIFFICULTIES.standard;
       state.flux += bonus;
-      state.score += Math.round((bonus * 2 + state.wave * 55) * diff.scoreMult);
+      state.score += Math.round((bonus * 2 + state.wave * 60) * diff.scoreMult);
+
+      // Post-wave 20% structural recovery + EMP clear
+      for (let i = 0; i < state.towers.length; i++) {
+        const tw = state.towers[i];
+        tw.disabledTimer = 0;
+        tw.overheatTimer = 0;
+        tw.rechargeTimer = 0;
+        tw.heat = 0;
+        if (tw.hp < tw.maxHp) {
+          tw.hp = Math.min(tw.maxHp, tw.hp + Math.round(tw.maxHp * 0.2));
+        }
+      }
 
       if (state.wave >= state.maxWaves && !state.endless) {
         state.phase = 'victory';

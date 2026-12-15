@@ -1,6 +1,7 @@
 import {
   EARLY_SEND_BONUS,
   OVERDRIVE_CONFIG,
+  REPAIR_PULSE_COOLDOWN,
   THEME_ORDER,
   TOWER_ORDER,
   TOWER_TYPES,
@@ -15,7 +16,7 @@ import {
   saveRunState,
   saveSettings,
 } from './core/state.js';
-import { Tower, normalizeAngle } from './entities/tower.js';
+import { Tower, getDynamicTowerCost, normalizeAngle } from './entities/tower.js';
 import { ParticleSystem } from './entities/particles.js';
 import { GameLoop } from './engine/gameLoop.js';
 import { computeBeams } from './engine/raycaster.js';
@@ -86,21 +87,36 @@ function placeTowerAt(col, row) {
     synth.playError();
     return false;
   }
+
   const def = TOWER_TYPES[state.buildType];
-  if (state.flux < def.cost) {
+  const cd = state.buildCooldowns[state.buildType] || 0;
+  if (cd > 0) {
+    synth.playError();
+    const pos = grid.cellToWorld(col, row);
+    particles.spawnFloatingText(pos.x, pos.y - 8, `RECHARGE ${cd.toFixed(1)}s`, '#00F0FF');
+    return false;
+  }
+
+  const cost = getDynamicTowerCost(state.buildType, state.towers);
+  if (state.flux < cost) {
     synth.playError();
     const pos = grid.cellToWorld(col, row);
     particles.spawnFloatingText(pos.x, pos.y - 8, 'FLUX INSUFFISANT', '#FF455B');
     return false;
   }
 
-  state.flux -= def.cost;
+  state.flux -= cost;
+  if (def.buildCooldown > 0) {
+    state.buildCooldowns[state.buildType] = def.buildCooldown;
+  }
+
   const tower = new Tower({
     id: state.nextTowerId++,
     type: state.buildType,
     col,
     row,
     angleDeg: state.placementAngle,
+    purchaseCost: cost,
   });
   state.towers.push(tower);
   state.selectedTowerId = tower.id;
@@ -188,6 +204,58 @@ function upgradeSelected() {
   refreshOpticsAndUI();
 }
 
+function repairSelected() {
+  synth.unlock();
+  if (state.selectedTowerId === null) return;
+  const tw = state.towers.find((t) => t.id === state.selectedTowerId);
+  if (!tw) return;
+  const cost = tw.getRepairCost();
+  if (cost <= 0 || state.flux < cost) {
+    synth.playError();
+    return;
+  }
+  state.flux -= cost;
+  tw.repair();
+  const pos = grid.cellToWorld(tw.col, tw.row);
+  particles.spawnBurst(pos.x, pos.y, '#34D399', 12, 0.85);
+  particles.spawnFloatingText(pos.x, pos.y - 10, 'RÉPARÉ', '#34D399');
+  synth.playRepair();
+  saveRunState(state);
+  refreshOpticsAndUI();
+}
+
+function repairAllTowers() {
+  synth.unlock();
+  if (state.repairCooldown > 0) {
+    synth.playError();
+    return;
+  }
+  let totalCost = 0;
+  const targets = [];
+  for (let i = 0; i < state.towers.length; i++) {
+    const c = state.towers[i].getRepairCost();
+    if (c > 0) {
+      totalCost += c;
+      targets.push(state.towers[i]);
+    }
+  }
+  if (targets.length === 0 || state.flux < totalCost) {
+    synth.playError();
+    return;
+  }
+  state.flux -= totalCost;
+  state.repairCooldown = REPAIR_PULSE_COOLDOWN;
+  for (const tw of targets) {
+    tw.repair();
+    const pos = grid.cellToWorld(tw.col, tw.row);
+    particles.spawnBurst(pos.x, pos.y, '#34D399', 10, 0.8);
+  }
+  synth.playRepair();
+  showToast(`Réseau réparé (${targets.length} structures)`, 2.5);
+  saveRunState(state);
+  refreshOpticsAndUI();
+}
+
 function sellSelected() {
   synth.unlock();
   if (state.selectedTowerId === null) return;
@@ -222,7 +290,7 @@ function startWave() {
 
 function activateOverdrive() {
   synth.unlock();
-  if (state.overdrive < 100 || state.overdriveTimer > 0) {
+  if (state.overdrive < 100 || state.overdriveTimer > 0 || state.overdriveCooldown > 0) {
     synth.playError();
     return;
   }
@@ -243,6 +311,7 @@ function selectPerk(perkId) {
   if (perkId === 'core_reinforcement') {
     state.maxCoreHp += 4;
     state.coreHp = Math.min(state.maxCoreHp, state.coreHp + 6);
+    for (const tw of state.towers) tw.repair();
   }
   state.pendingPerkChoices = null;
   state.phase = 'ready';
@@ -360,6 +429,7 @@ hud = new HUDController({
   onSetSpeed: setSpeed,
   onTogglePause: togglePause,
   onActivateOverdrive: activateOverdrive,
+  onRepairAll: repairAllTowers,
   onToggleCodex: toggleCodex,
   onSelectCodexTab: (tab) => {
     state.codexTab = tab;
@@ -421,6 +491,7 @@ inspector = new InspectorController({
   },
   onRotateSelected: () => rotateCurrent(1),
   onUpgradeSelected: upgradeSelected,
+  onRepairSelected: repairSelected,
   onSellSelected: sellSelected,
 });
 
@@ -435,7 +506,6 @@ loop = new GameLoop({
   inspector,
 });
 
-// Unified Pointer + Touch Pan / Pinch / Tap / Click handling
 const activePointers = new Map();
 const gesture = {
   panning: false,
@@ -644,7 +714,6 @@ canvas.addEventListener('contextmenu', (ev) => {
   }
 });
 
-// Keyboard shortcuts (1-6 optics, 7-0 turrets)
 window.addEventListener('keydown', (ev) => {
   if (ev.target && ['INPUT', 'TEXTAREA'].includes(ev.target.tagName)) return;
 
@@ -658,6 +727,8 @@ window.addEventListener('keydown', (ev) => {
     rotateCurrent(ev.shiftKey ? -1 : 1);
   } else if (key === 'u') {
     upgradeSelected();
+  } else if (key === 'e') {
+    repairAllTowers();
   } else if (key === 'x' || key === 'delete' || key === 'backspace') {
     sellSelected();
   } else if (key === 'q') {
@@ -693,7 +764,6 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
-// Auto-save when backgrounded or leaving page
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     saveRunState(state);
@@ -723,7 +793,6 @@ if ('serviceWorker' in navigator && /^https?:/.test(window.location.protocol)) {
   }
 }
 
-// Restore saved session if present
 const savedRun = loadSavedRun();
 if (savedRun && applySavedRunToState(state, savedRun)) {
   grid.setMap(state.mapId);

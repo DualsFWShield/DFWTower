@@ -251,8 +251,9 @@ function selectPerk(perkId) {
   synth.unlock();
   state.perks[perkId] = (state.perks[perkId] || 0) + 1;
   if (perkId === 'core_reinforcement') {
-    state.maxCoreHp += 5;
-    state.coreHp = Math.min(state.maxCoreHp, state.coreHp + 8);
+    state.maxCoreHp += 2;
+    state.coreHp = Math.min(state.maxCoreHp, state.coreHp + 4);
+    state.lastHealPerkWave = state.wave;
     for (const tw of state.towers) tw.clearEmp();
   }
   state.pendingPerkChoices = null;

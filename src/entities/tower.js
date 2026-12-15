@@ -1,4 +1,4 @@
-import { SELL_REFUND_RATE, TOWER_TYPES } from '../core/config.js';
+import { LEVEL_ARMOR_PEN, SELL_REFUND_RATE, TOWER_TYPES } from '../core/config.js';
 
 export function normalizeAngle(type, angleDeg) {
   let a = ((angleDeg % 360) + 360) % 360;
@@ -89,6 +89,11 @@ export class Tower {
   getStats() {
     const idx = Math.max(0, Math.min(this.def.levels.length - 1, this.level - 1));
     return this.def.levels[idx];
+  }
+
+  getArmorPen() {
+    const idx = Math.max(0, Math.min(LEVEL_ARMOR_PEN.length - 1, this.level - 1));
+    return LEVEL_ARMOR_PEN[idx] || 0;
   }
 
   rotate(dir = 1) {

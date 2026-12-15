@@ -319,6 +319,9 @@ export class GameLoop {
           e.applyHit(beam.dps * dt, beam.color, beam.pierceShield, beam.multiplier, dt, {
             bounces: beam.bounces,
             state,
+            attackKind: 'optical',
+            armorPen: beam.armorPen || 0,
+            particles: this.particles,
           });
 
           if (sparkBudget > 0 && Math.random() < dt * 16) {
@@ -385,12 +388,19 @@ export class GameLoop {
           if (e.dead || e.reachedCore) continue;
           const dist = Math.hypot(e.x - pos.x, e.y - pos.y);
           if (dist <= radiusPx) {
-            e.applyHit(novaDmg, 'cyan', true, 1, 0, { state });
-            if (!e.isBoss && e.freezeTimer < 0.45) {
-              e.freezeTimer = Math.max(e.freezeTimer, 0.45);
+            e.applyHit(novaDmg, 'cyan', true, 1, 0, {
+              state,
+              attackKind: 'cryo_ion',
+              armorPen: tw.getArmorPen(),
+              particles: this.particles,
+            });
+            if (e.immuneTo !== 'cryo_ion') {
+              if (!e.isBoss && e.freezeTimer < 0.45) {
+                e.freezeTimer = Math.max(e.freezeTimer, 0.45);
+              }
+              e.applyKnockback(knockPx);
+              e.updatePosition(grid);
             }
-            e.applyKnockback(knockPx);
-            e.updatePosition(grid);
             if (e.dead) {
               queueDeath(e);
             }
@@ -439,9 +449,15 @@ export class GameLoop {
       tw.aimAngle = Math.atan2(targets[0].y - pos.y, targets[0].x - pos.x);
       tw.firingFlash = 0.85;
 
+      const nexusPen = Math.max(tw.getArmorPen(), tw.nexusArmorPen || 0);
       for (let ti = 0; ti < targets.length; ti++) {
         const tg = targets[ti];
-        tg.applyHit(perTargetDps * dt, tw.nexusColor, tw.nexusPierce, 1.15, dt, { state });
+        tg.applyHit(perTargetDps * dt, tw.nexusColor, tw.nexusPierce, 1.15, dt, {
+          state,
+          attackKind: 'optical',
+          armorPen: nexusPen,
+          particles: this.particles,
+        });
         tw.nexusBeams.push({ x: tg.x, y: tg.y, color: tw.nexusColor });
         if (Math.random() < dt * 8) {
           const sparkCol = tw.nexusColor === 'prismatic' ? '#E879F9' : '#00F0FF';
@@ -486,12 +502,19 @@ export class GameLoop {
           const e = enemies[ei];
           if (e.dead || e.reachedCore) continue;
           if (Math.hypot(e.x - pos.x, e.y - pos.y) <= padR) {
-            e.cryoSlowTimer = 0.25;
-            e.cryoSlowAmount = Math.max(e.cryoSlowAmount, stats.slowFactor);
-            if (e.type === 'wraith' || e.type === 'boss_overlord') {
-              e.phaseTimer = Math.max(e.phaseTimer, 2.0);
+            if (e.immuneTo !== 'cryo_ion') {
+              e.cryoSlowTimer = 0.25;
+              e.cryoSlowAmount = Math.max(e.cryoSlowAmount, stats.slowFactor);
+              if (e.type === 'wraith' || e.type === 'boss_overlord') {
+                e.phaseTimer = Math.max(e.phaseTimer, 2.0);
+              }
             }
-            e.applyHit(stats.dps * dt, 'cyan', false, 1, dt, { state });
+            e.applyHit(stats.dps * dt, 'cyan', false, 1, dt, {
+              state,
+              attackKind: 'cryo_ion',
+              armorPen: tw.getArmorPen(),
+              particles: this.particles,
+            });
             if (e.dead) queueDeath(e);
           }
         }
@@ -521,9 +544,16 @@ export class GameLoop {
             const e = enemies[ei];
             if (e.dead || e.reachedCore) continue;
             if (Math.hypot(e.x - pos.x, e.y - pos.y) <= splashR) {
-              e.applyHit(stats.damage, 'magenta', false, 1, 0, { state });
-              e.applyKnockback(knockPx);
-              e.updatePosition(grid);
+              e.applyHit(stats.damage, 'magenta', false, 1, 0, {
+                state,
+                attackKind: 'thermal',
+                armorPen: tw.getArmorPen(),
+                particles: this.particles,
+              });
+              if (e.immuneTo !== 'thermal') {
+                e.applyKnockback(knockPx);
+                e.updatePosition(grid);
+              }
               if (e.dead) queueDeath(e);
             }
           }
@@ -777,8 +807,11 @@ export class GameLoop {
             state,
             isCrit,
             suppressPopup: isCrit,
+            attackKind: 'kinetic',
+            armorPen: tw.getArmorPen(),
+            particles: this.particles,
           });
-          if (isCrit) {
+          if (isCrit && dealt > 0) {
             this.particles.spawnFloatingText(target.x, target.y - 14, `CRIT -${Math.round(dealt)}`, '#FFE66D');
           }
 
@@ -811,7 +844,12 @@ export class GameLoop {
             tw.secBeamEndX = tg.x;
             tw.secBeamEndY = tg.y;
           }
-          tg.applyHit(stats.dps * buffMult * dt, 'cyan', false, 1, dt, { state });
+          tg.applyHit(stats.dps * buffMult * dt, 'cyan', false, 1, dt, {
+            state,
+            attackKind: 'cryo_ion',
+            armorPen: tw.getArmorPen(),
+            particles: this.particles,
+          });
           const froze = tg.applyCryoChill(stats.slowFactor, stats.freezeRate * buffMult, dt, this.particles);
           if (froze) {
             this.synth.playCryoFreeze();
@@ -846,6 +884,9 @@ export class GameLoop {
               state,
               ionVuln: true,
               antiArmorBonus: 0.5,
+              attackKind: 'cryo_ion',
+              armorPen: tw.getArmorPen(),
+              particles: this.particles,
             });
             this.particles.spawnBolt(currX, currY, currTarget.x, currTarget.y, '#C084FC', 2.4, true, 0.16);
             this.particles.spawnSpark(currTarget.x, currTarget.y, '#E9D5FF', 0.8);
@@ -896,6 +937,9 @@ export class GameLoop {
           state,
           solarBurnDps: stats.burnDps * buffMult,
           solarOvercharged: tw.overcharged,
+          attackKind: 'thermal',
+          armorPen: tw.getArmorPen(),
+          particles: this.particles,
         });
         this.synth.playSolarLock();
         if (target.dead) queueDeath(target);
@@ -930,7 +974,12 @@ export class GameLoop {
             if (e.dead || e.reachedCore) continue;
             const hit = segmentCircleIntersect(pos.x, pos.y, endX, endY, e.x, e.y, e.radiusRatio * cs + pad);
             if (hit) {
-              e.applyHit(dmg, 'white', true, tw.overcharged ? 1.45 : 1, 0, { state });
+              e.applyHit(dmg, 'white', true, tw.overcharged ? 1.45 : 1, 0, {
+                state,
+                attackKind: 'kinetic',
+                armorPen: tw.getArmorPen(),
+                particles: this.particles,
+              });
               this.particles.spawnSpark(hit.hx, hit.hy, '#34D399', 0.9);
               if (e.dead) queueDeath(e);
             }
@@ -966,6 +1015,9 @@ export class GameLoop {
               e.applyHit(dmg, 'amber', false, 1, 0, {
                 state,
                 solarBurnDps: stats.burnDps * buffMult,
+                attackKind: 'thermal',
+                armorPen: tw.getArmorPen(),
+                particles: this.particles,
               });
               if (e.dead) queueDeath(e);
             }
@@ -987,12 +1039,19 @@ export class GameLoop {
 
           for (let ei = 0; ei < inRange.length; ei++) {
             const e = inRange[ei];
-            e.applyHit(stats.damage * buffMult, 'magenta', false, 1, 0, { state });
-            if (tw.overcharged) {
-              e.slowTimer = Math.max(e.slowTimer, 1.4);
+            e.applyHit(stats.damage * buffMult, 'magenta', false, 1, 0, {
+              state,
+              attackKind: 'cryo_ion',
+              armorPen: tw.getArmorPen(),
+              particles: this.particles,
+            });
+            if (e.immuneTo !== 'cryo_ion') {
+              if (tw.overcharged) {
+                e.slowTimer = Math.max(e.slowTimer, 1.4);
+              }
+              e.applyKnockback(pullPx);
+              e.updatePosition(grid);
             }
-            e.applyKnockback(pullPx);
-            e.updatePosition(grid);
             if (e.dead) queueDeath(e);
           }
           this.synth.playVortexPulse();
@@ -1047,8 +1106,14 @@ export class GameLoop {
           const other = state.enemies[i];
           if (other.dead || other.reachedCore || other.id === enemy.id) continue;
           if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= splashR) {
-            other.burnTimer = Math.max(other.burnTimer, CHROMATIC_EFFECTS.amber.duration * 0.8);
-            other.applyHit(splashDmg, 'amber', false, 1, 0, { state });
+            if (other.immuneTo !== 'thermal') {
+              other.burnTimer = Math.max(other.burnTimer, CHROMATIC_EFFECTS.amber.duration * 0.8);
+            }
+            other.applyHit(splashDmg, 'amber', false, 1, 0, {
+              state,
+              attackKind: 'thermal',
+              particles: this.particles,
+            });
             if (other.dead) {
               queueDeath(other);
             }
@@ -1067,6 +1132,7 @@ export class GameLoop {
             hpScale: Math.max(0.9, enemy.maxHp / 135),
             speedScale: 1,
             startDist: Math.max(0, enemy.distance + delta),
+            armorBonus: Math.max(0, enemy.armor - 0.08),
           });
           mini.updatePosition(this.grid);
           pendingSpawns.push(mini);

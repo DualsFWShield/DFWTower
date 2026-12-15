@@ -1,4 +1,5 @@
 import {
+  ATTACK_IMMUNITY_META,
   BEAM_COLORS,
   CODEX_EFFECTS,
   CODEX_ENEMIES,
@@ -273,15 +274,12 @@ export class HUDController {
           : lead.def.name.toUpperCase();
       const pct = Math.max(0, Math.min(100, (sumHp / Math.max(1, sumMax)) * 100));
       this.elBossHpFill.style.width = `${pct.toFixed(1)}%`;
-      if (lead.hasChromaticShield && lead.resistColor) {
-        const rc = lead.resistColor;
-        this.elBossShield.textContent = `BOUCLIER: ${rc.toUpperCase()}`;
-        this.elBossShield.style.color = BEAM_COLORS[rc]?.mid || '#FFFFFF';
-      } else if (lead.type === 'boss_emp') {
-        this.elBossShield.textContent = 'IEM ZONE';
-        this.elBossShield.style.color = '#38BDF8';
+      const im = lead.immuneTo ? ATTACK_IMMUNITY_META[lead.immuneTo] : null;
+      if (im) {
+        this.elBossShield.textContent = bosses.length > 1 ? `${im.label} (×${bosses.length})` : im.label;
+        this.elBossShield.style.color = im.color;
       } else {
-        this.elBossShield.textContent = bosses.length > 1 ? `ESCADRON ×${bosses.length}` : 'COMMANDANT';
+        this.elBossShield.textContent = bosses.length > 1 ? `ESCADRON ×${bosses.length}` : 'BOSS';
         this.elBossShield.style.color = '#FB923C';
       }
     } else {

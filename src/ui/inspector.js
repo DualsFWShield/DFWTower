@@ -144,6 +144,16 @@ export class InspectorController {
       rows.push(['SYNERGIE', tower.overcharged ? '<span class="spec-cyan">⚡ TRACTION + SLOW</span>' : 'PASSER UN LASER']);
     }
 
+    const dealsDamage =
+      tower.isTurret || ['emitter', 'nexus', 'pulsar', 'stasis', 'mine'].includes(tower.type);
+    if (dealsDamage) {
+      const pen = Math.round(tower.getArmorPen() * 100);
+      rows.push([
+        'PERCE-ARMURE',
+        pen > 0 ? `<span class="spec-amb">+${pen}%</span>` : '0% (UPGRADE → +10%)',
+      ]);
+    }
+
     this.elStats.innerHTML = rows
       .map(([k, v]) => `<div class="insp-row"><span>${k}</span><span>${v}</span></div>`)
       .join('');

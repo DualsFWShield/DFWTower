@@ -1,10 +1,8 @@
-import { CHROMATIC_EFFECTS, ENEMY_TYPES, OVERDRIVE_CONFIG } from '../core/config.js';
+import { ATTACK_IMMUNITY_META, CHROMATIC_EFFECTS, ENEMY_TYPES, OVERDRIVE_CONFIG } from '../core/config.js';
 import { getPerkCount } from '../core/state.js';
 
-const BOSS_RESIST_ORDER = ['cyan', 'magenta', 'amber'];
-
 export class Enemy {
-  constructor({ id, type, laneIndex, hpScale = 1, speedScale = 1, startDist = 0 }) {
+  constructor({ id, type, laneIndex, hpScale = 1, speedScale = 1, startDist = 0, armorBonus = 0 }) {
     const def = ENEMY_TYPES[type];
     this.id = id;
     this.type = type;
@@ -19,7 +17,7 @@ export class Enemy {
     this.hp = this.maxHp;
     this.speedTiles = def.speedTiles * speedScale;
     this.radiusRatio = def.radiusRatio;
-    this.armor = def.armor;
+    this.armor = Math.min(0.72, (def.armor || 0) + armorBonus);
     this.reward = def.reward;
     this.coreDamage = def.coreDamage;
 
@@ -43,12 +41,11 @@ export class Enemy {
     this.spawnTimer = 4.5;
     this.leechCooldown = 0;
 
-    // Boss chromatic immunity cycling (Prism-Boss & Singularity Overlord)
+    // Boss 100% Attack Type Immunity
     this.isBoss = Boolean(def.isBoss);
-    this.hasChromaticShield = type === 'boss' || type === 'boss_overlord';
-    this.resistColor = this.hasChromaticShield ? BOSS_RESIST_ORDER[0] : null;
-    this.resistTimer = 0;
-    this.resistIndex = 0;
+    this.immuneTo = def.immuneTo || null;
+    this.immuneFlash = 0;
+    this.immunePopupCd = 0;
 
     // Combo & kill attribution
     this.lastHitBounced = false;
@@ -95,7 +92,21 @@ export class Enemy {
       solarBurnDps = 0,
       solarOvercharged = false,
       suppressPopup = false,
+      attackKind = null,
+      armorPen = 0,
+      particles = null,
     } = meta;
+
+    // 100% Boss immunity check (blocks damage & status effects from immune attack kind)
+    if (this.immuneTo && attackKind === this.immuneTo) {
+      this.immuneFlash = 1;
+      if (particles && this.immunePopupCd <= 0) {
+        const imMeta = ATTACK_IMMUNITY_META[this.immuneTo];
+        particles.spawnFloatingText(this.x, this.y - 16, 'IMMUNISÉ', imMeta?.color || '#FFFFFF');
+        this.immunePopupCd = 1.1;
+      }
+      return 0;
+    }
 
     const cryoStacks = state ? getPerkCount(state, 'cryo_dispersion') : 0;
 
@@ -131,12 +142,13 @@ export class Enemy {
     let mult = 1.0;
 
     if (!pierceShield && this.armor > 0) {
-      const effectiveArmor =
+      let effectiveArmor =
         this.vulnTimer > 0
           ? this.type === 'aegis'
             ? CHROMATIC_EFFECTS.magenta.aegisReducedArmor
-            : this.armor * 0.3
+            : this.armor * 0.35
           : this.armor;
+      effectiveArmor *= 1 - Math.min(0.9, armorPen);
       mult *= 1 - effectiveArmor;
     }
     if (antiArmorBonus > 0 && this.armor > 0) {
@@ -155,11 +167,6 @@ export class Enemy {
       mult *= 0.6;
     } else if (this.type === 'disruptor' && color === 'white' && !pierceShield) {
       mult *= 0.75;
-    }
-
-    // Boss chromatic immunity
-    if (this.hasChromaticShield && color === this.resistColor && !pierceShield) {
-      mult *= 0.3;
     }
 
     const dealt = rawDamage * mult;
@@ -187,7 +194,7 @@ export class Enemy {
   }
 
   applyCryoChill(slowAmount, freezeGain, dt, particles) {
-    if (this.dead) return false;
+    if (this.dead || this.immuneTo === 'cryo_ion') return false;
     this.cryoSlowTimer = 0.35;
     this.cryoSlowAmount = Math.max(this.cryoSlowAmount, slowAmount);
 
@@ -223,6 +230,8 @@ export class Enemy {
     }
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 4.5);
     if (this.phaseFlash > 0) this.phaseFlash = Math.max(0, this.phaseFlash - dt * 3.0);
+    if (this.immuneFlash > 0) this.immuneFlash = Math.max(0, this.immuneFlash - dt * 3.2);
+    if (this.immunePopupCd > 0) this.immunePopupCd = Math.max(0, this.immunePopupCd - dt);
 
     if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
     if (this.cryoSlowTimer > 0) {
@@ -236,20 +245,24 @@ export class Enemy {
     if (this.leechCooldown > 0) this.leechCooldown = Math.max(0, this.leechCooldown - dt);
 
     if (this.burnTimer > 0) {
-      this.burnTimer = Math.max(0, this.burnTimer - dt);
-      const vulnMult =
-        (this.vulnTimer > 0 ? 1 + CHROMATIC_EFFECTS.magenta.vulnBonus : 1) *
-        (this.ionVulnTimer > 0 ? 1.25 : 1);
-      const burnDmg = this.burnDps * dt * vulnMult;
-      this.hp -= burnDmg;
-      this.damagePopupAccum += burnDmg;
-      if (Math.random() < dt * 7) {
-        particles.spawnSpark(this.x, this.y, '#FFB800', 0.65);
-      }
-      if (this.hp <= 0) {
-        this.hp = 0;
-        this.dead = true;
-        return;
+      if (this.immuneTo === 'thermal') {
+        this.burnTimer = 0;
+      } else {
+        this.burnTimer = Math.max(0, this.burnTimer - dt);
+        const vulnMult =
+          (this.vulnTimer > 0 ? 1 + CHROMATIC_EFFECTS.magenta.vulnBonus : 1) *
+          (this.ionVulnTimer > 0 ? 1.25 : 1);
+        const burnDmg = this.burnDps * dt * vulnMult;
+        this.hp -= burnDmg;
+        this.damagePopupAccum += burnDmg;
+        if (Math.random() < dt * 7) {
+          particles.spawnSpark(this.x, this.y, '#FFB800', 0.65);
+        }
+        if (this.hp <= 0) {
+          this.hp = 0;
+          this.dead = true;
+          return;
+        }
       }
     }
 
@@ -266,15 +279,6 @@ export class Enemy {
         this.phaseFlash = 1;
         this.distance += grid.cellSize * (this.type === 'boss_overlord' ? 0.85 : 1.15);
         particles.spawnBurst(this.x, this.y, '#38BDF8', 7, 0.7);
-      }
-    }
-
-    if (this.hasChromaticShield) {
-      this.resistTimer += dt;
-      if (this.resistTimer >= 6.0) {
-        this.resistTimer -= 6.0;
-        this.resistIndex = (this.resistIndex + 1) % BOSS_RESIST_ORDER.length;
-        this.resistColor = BOSS_RESIST_ORDER[this.resistIndex];
       }
     }
 

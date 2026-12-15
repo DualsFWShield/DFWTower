@@ -1,4 +1,4 @@
-import { BEAM_COLORS } from '../core/config.js';
+import { ATTACK_IMMUNITY_META, BEAM_COLORS } from '../core/config.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -837,11 +837,12 @@ function renderEnemies(ctx, enemies, grid, elapsedTime) {
       ctx.setLineDash([]);
     }
 
-    if (e.hasChromaticShield && e.resistColor) {
-      const rc = BEAM_COLORS[e.resistColor]?.mid || '#FFFFFF';
-      ctx.strokeStyle = rc;
-      ctx.lineWidth = 2.4;
-      ctx.globalAlpha = 0.86;
+    if (e.immuneTo && ATTACK_IMMUNITY_META[e.immuneTo]) {
+      const im = ATTACK_IMMUNITY_META[e.immuneTo];
+      const flashBoost = e.immuneFlash > 0 ? e.immuneFlash * 0.4 : 0;
+      ctx.strokeStyle = im.color;
+      ctx.lineWidth = e.immuneFlash > 0.2 ? 3.2 : 2.3;
+      ctx.globalAlpha = Math.min(1, 0.72 + flashBoost + 0.14 * Math.sin(elapsedTime * 5));
       ctx.beginPath();
       ctx.arc(e.x, e.y, r * 1.48, 0, Math.PI * 2);
       ctx.stroke();

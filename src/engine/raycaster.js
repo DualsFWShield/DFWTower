@@ -108,6 +108,7 @@ export function computeBeams(towers, grid, options = {}) {
         t.nexusInputDps = 0;
         t.nexusColor = 'white';
         t.nexusPierce = false;
+        t.nexusArmorPen = 0;
       }
     } else if (t.isTurret) {
       if (!isDisabled) turretTowers.push(entry);
@@ -138,6 +139,7 @@ export function computeBeams(towers, grid, options = {}) {
       widthScale: widthGlobalMult,
       pierceShield: overdriveActive,
       amplified: overdriveActive,
+      armorPen: em.tower.getArmorPen(),
       sourceId: em.tower.id,
       visitedEdges: new Set(),
       visitedAmps: new Set(),
@@ -196,6 +198,7 @@ export function computeBeams(towers, grid, options = {}) {
       widthScale: ray.widthScale,
       pierceShield: ray.pierceShield,
       amplified: ray.amplified,
+      armorPen: ray.armorPen || 0,
       multiplier: ray.dps / Math.max(1, ray.baseDps),
       depth: ray.depth,
     });
@@ -246,6 +249,7 @@ export function computeBeams(towers, grid, options = {}) {
         widthScale: ray.widthScale,
         pierceShield: ray.pierceShield,
         amplified: ray.amplified,
+        armorPen: Math.max(ray.armorPen || 0, target.getArmorPen()),
         sourceId: target.id,
         visitedEdges: nextEdges,
         visitedAmps: new Set(ray.visitedAmps),
@@ -271,6 +275,7 @@ export function computeBeams(towers, grid, options = {}) {
         widthScale: Math.max(ray.widthScale, 1.28),
         pierceShield: ray.pierceShield,
         amplified: true,
+        armorPen: Math.max(ray.armorPen || 0, target.getArmorPen()),
         sourceId: target.id,
         visitedEdges: nextEdges,
         visitedAmps: new Set(ray.visitedAmps),
@@ -295,6 +300,7 @@ export function computeBeams(towers, grid, options = {}) {
         widthScale: Math.max(ray.widthScale, aStats.widthScale),
         pierceShield: true,
         amplified: true,
+        armorPen: Math.max(ray.armorPen || 0, target.getArmorPen()),
         sourceId: target.id,
         visitedEdges: nextEdges,
         visitedAmps: nextAmps,
@@ -344,6 +350,9 @@ export function computeBeams(towers, grid, options = {}) {
           }
           if (beam.pierceShield) {
             nex.tower.nexusPierce = true;
+          }
+          if ((beam.armorPen || 0) > (nex.tower.nexusArmorPen || 0)) {
+            nex.tower.nexusArmorPen = beam.armorPen;
           }
         }
       }

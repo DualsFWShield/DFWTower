@@ -75,6 +75,7 @@ export function serializeRun(state) {
     kills: state.kills,
     overdrive: Math.round(state.overdrive),
     perks: state.perks || {},
+    lastHealPerkWave: Number.isFinite(state.lastHealPerkWave) ? state.lastHealPerkWave : -99,
     pendingPerkChoices: resumePhase === 'perk' ? state.pendingPerkChoices : null,
     towers: state.towers.map((t) => ({
       type: t.type,
@@ -137,6 +138,7 @@ export function applySavedRunToState(state, saved) {
   state.overdriveCooldown = 0;
   state.buildCooldowns = {};
   state.perks = saved.perks && typeof saved.perks === 'object' ? { ...saved.perks } : {};
+  state.lastHealPerkWave = Number.isFinite(saved.lastHealPerkWave) ? saved.lastHealPerkWave : -99;
   state.pendingPerkChoices = state.phase === 'perk' ? saved.pendingPerkChoices : null;
 
   state.towers = [];
@@ -202,6 +204,7 @@ export function createInitialState(mapId = MAP_ORDER[0], difficultyId = 'standar
     overdriveCooldown: 0,
 
     perks: {},
+    lastHealPerkWave: -99,
     pendingPerkChoices: null,
 
     selectedTowerId: null,

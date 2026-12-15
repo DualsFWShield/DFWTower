@@ -9,6 +9,8 @@ export class Grid {
     this.offsetY = 0;
     this.viewWidth = 1280;
     this.viewHeight = 720;
+    this.padTop = 70;
+    this.padBottom = 144;
 
     // Interactive 2D Camera
     this.zoom = 1;
@@ -76,12 +78,12 @@ export class Grid {
     this.viewHeight = Math.max(240, height);
 
     const isMobile = this.viewWidth < 768;
-    const padTop = isMobile ? 64 : 68;
-    const padBottom = isMobile ? 104 : 100;
+    this.padTop = isMobile ? 68 : 70;
+    this.padBottom = isMobile ? 140 : 144;
     const padSide = isMobile ? 14 : 28;
 
     const availW = Math.max(200, this.viewWidth - padSide * 2);
-    const availH = Math.max(160, this.viewHeight - padTop - padBottom);
+    const availH = Math.max(160, this.viewHeight - this.padTop - this.padBottom);
 
     this.cellSize = Math.floor(Math.min(availW / this.cols, availH / this.rows));
     this.cellSize = Math.max(14, this.cellSize);
@@ -90,7 +92,7 @@ export class Grid {
     const boardH = this.rows * this.cellSize;
 
     this.offsetX = Math.floor((this.viewWidth - boardW) * 0.5);
-    this.offsetY = Math.floor(padTop + (availH - boardH) * 0.5);
+    this.offsetY = Math.floor(this.padTop + (availH - boardH) * 0.5);
 
     this._rebuildWorldPaths();
 
@@ -109,8 +111,9 @@ export class Grid {
       const desiredZoom = Math.max(1.35, Math.min(2.15, targetTilePx / this.cellSize));
       this.zoom = desiredZoom;
       const corePos = this.cellToWorld(this.mapDef.coreCol, this.mapDef.coreRow);
+      const safeCenterY = this.padTop + (this.viewHeight - this.padTop - this.padBottom) * 0.5;
       this.panX = this.viewWidth * 0.5 - corePos.x * this.zoom;
-      this.panY = this.viewHeight * 0.47 - corePos.y * this.zoom;
+      this.panY = safeCenterY - corePos.y * this.zoom;
     } else {
       this.zoom = 1;
       this.panX = 0;
